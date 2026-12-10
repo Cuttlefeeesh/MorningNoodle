@@ -1,0 +1,2148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Routine Sprint Runner</title>
+<style>
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background-color: #121212;
+    color: #ffffff;
+    padding: 1rem;
+  }
+  h3 { color: #ffcc00; margin-bottom: 0.3rem; }
+  button {
+    margin: 2px;
+    padding: 6px 12px;
+    background-color: #333;
+    color: #fff;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  button:hover { background-color: #555; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  input[type="text"], input[type="number"], select {
+    padding: 5px;
+    margin: 2px;
+    background: #1e1e1e;
+    color: #fff;
+    border: 1px solid #444;
+    border-radius: 3px;
+  }
+  .panel {
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+  }
+  .layout {
+    display: flex;
+    gap: 2rem;
+    align-items: flex-start;
+  }
+  .colTasks { flex: 1; min-width: 260px; }
+  .colSprint { flex: 1; min-width: 260px; }
+  @media (max-width: 700px) {
+    .layout { flex-direction: column-reverse; }
+  }
+  .segment-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    font-size: 0.9rem;
+    flex-wrap: wrap;
+  }
+  .segment-row span.tag {
+    background: #333;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 0.75rem;
+  }
+  .lenChoice.selected {
+    background: #4a5fd6;
+    color: #fff;
+    font-weight: bold;
+  }
+  #tasks div, #taskList div { margin-bottom: 6px; }
+  .urgent-highlight { color: #e06666; }
+  #progressBar {
+    display: flex;
+    width: 100%;
+    height: 34px;
+    border-radius: 4px;
+    overflow: hidden;
+    border: 1px solid #444;
+    margin: 0.5rem 0;
+  }
+  .pbSeg {
+    height: 100%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    white-space: nowrap;
+    overflow: hidden;
+    border-right: 1px solid #121212;
+    box-sizing: border-box;
+  }
+  .pbSeg .pbFill { position: absolute; top: 0; left: 0; bottom: 0; background: rgba(255,255,255,0.28); }
+  .pbSeg .pbLabel { position: relative; z-index: 1; padding: 0 3px; }
+  .pbSeg.completed { background: #2d9d47; color: #eafff0; }
+  .pbSeg.active { background: #cc9a06; color: #fff; font-weight: bold; }
+  .pbSeg.pending.fixed { background: #4a5fd6; }
+  .pbSeg.pending.taskTime { background: #14a3a3; }
+  .pbSeg.pending.sortTasks { background: #d9822b; }
+  .pbSeg.pending.break, .pbSeg.pending.windDown { background: #9350dd; }
+  .pbSubSeg { height: 100%; position: relative; box-sizing: border-box; border-right: 1px solid #121212; overflow: hidden; min-width: 3px; }
+  .pbSubSeg.completedSub { background: #2d9d47; }
+  .pbSubSeg.currentSub { background: #cc9a06; }
+  .pbSubSeg.plannedSub { background: #14a3a3; }
+  .pbSubSeg.greyedSub { background: repeating-linear-gradient(45deg, #333, #333 4px, #262626 4px, #262626 8px); }
+  .plannedTaskList { font-size: 0.85rem; margin: 0.3rem 0 0.6rem 0; color: #aaa; }
+  .plannedTaskList .taskDone { text-decoration: line-through; color: #5fa86b; }
+  .plannedTaskList .taskPostponed { color: #666; }
+  #countdown { font-weight: bold; margin: 0.4rem 0; }
+  #lowTimeWarning { color: #e06666; font-weight: bold; margin-bottom: 0.4rem; }
+  .momentumChoice { font-size: 0.85rem; margin: 4px 0; }
+
+  /* ---------- habits box ---------- */
+  .habitRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0 3px 9px;
+    border-left: 3px solid #777;
+    margin-bottom: 6px;
+  }
+  .habitBoxes { display: flex; align-items: center; flex: none; }
+  .habitBoxes input[type="checkbox"] { margin: 0 4px 0 0; width: 15px; height: 15px; }
+  .habitName { flex: 1; }
+  .habitName.paused { color: #888; }
+  .habitEditor {
+    background: #121212;
+    border: 1px solid #333;
+    border-radius: 4px;
+    padding: 10px;
+    margin: -2px 0 8px 12px;
+    font-size: 0.85rem;
+  }
+  .habitEditor .fieldRow { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+  .habitEditor label { display: flex; flex-direction: column; font-size: 0.75rem; color: #aaa; }
+  .habitHint { font-size: 0.75rem; color: #aaa; margin: 6px 0 0 0; }
+  .habitErr { font-size: 0.8rem; color: #e06666; min-height: 1.2em; margin: 6px 0 0 0; }
+  .habitEditor.newHabit { margin: 0 0 10px 0; }
+  .habitMuted { font-size: 0.75rem; color: #888; }
+  .habitPrompt { font-size: 0.85rem; margin: 8px 0; padding: 8px; border: 1px solid #444; border-radius: 4px; }
+  .taskRow { border-left: 3px solid transparent; padding-left: 6px; }
+  .statLine { font-size: 0.85rem; color: #ccc; margin-top: 0.75rem; }
+  #habitStats { border-top: 1px solid #333; margin-top: 0.75rem; padding-top: 0.5rem; font-size: 0.85rem; color: #ccc; display: none; }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <!-- ===================== TASKS COLUMN ===================== -->
+  <div class="colTasks">
+    <div class="panel">
+      <div class="input-group">
+        <input type="text" id="taskInput" placeholder="Add a task, or paste a TASKLIST_EXPORT_V1: export">
+        <button onclick="addTask()">Add Task</button>
+      </div>
+      <div id="taskList"></div>
+      <div id="taskEstimate" class="statLine"></div>
+    </div>
+  </div>
+
+  <!-- ===================== SPRINT/ROUTINE COLUMN ===================== -->
+  <div class="colSprint">
+    <div class="panel" id="topPanel">
+      <div id="progressBar" style="display:none;"></div>
+      <div id="activeSegment"></div>
+      <div id="lowTimeWarning" style="display:none;"></div>
+      <div id="sessionButtons" style="display:none;">
+        <button onclick="pushForward()">Push Current Item Forward</button>
+        <button onclick="endSession()" id="endSessionBtn">End Session</button>
+      </div>
+    </div>
+
+    <div class="panel" id="wrapupPanel" style="display:none;">
+      <h3>🎉 Routine Complete</h3>
+      <div id="wrapupList"></div>
+      <div id="wrapupLengthAdjust"></div>
+      <div id="wrapupRecurringAdjust"></div>
+      <div id="wrapupHabitAdjust"></div>
+      <button onclick="closeWrapup()">Close</button>
+    </div>
+
+    <div class="panel" id="setupPanel">
+      <h3>Start a Session</h3>
+      <label>Routine: <select id="routineSelect"></select></label>
+      <br>
+      <label>Length: <input type="number" id="sessionHours" value="0" min="0" style="width:50px;"> hr</label>
+      <label><input type="number" id="sessionMinutes" value="90" min="0" style="width:50px;"> min</label>
+      <br>
+      <button onclick="startSession()">Start Session</button>
+
+      <hr style="border-color:#333; margin:1rem 0;">
+      <h3>Manage Routines</h3>
+      <div id="routineList"></div>
+      <button onclick="showRoutineEditor()">+ New Routine</button>
+      <button onclick="exportRoutines()">Export Routines</button>
+      <div id="routineEditor" style="display:none; margin-top:0.75rem;"></div>
+    </div>
+
+    <div class="panel" id="habitsPanel">
+      <button onclick="openHabitEditor('new')">+ New Habit</button>
+      <button onclick="exportHabits()">Export Habits</button>
+      <span class="habitMuted">Import: paste an export into Add Task</span>
+      <div id="habitMigrationPrompt"></div>
+      <div id="habitImportPrompt"></div>
+      <div id="habitList" style="margin-top:0.75rem;"></div>
+      <div id="habitStats"><div id="habitStatMaintain"></div><div id="habitStatMax"></div></div>
+    </div>
+
+    <div class="panel">
+      <button id="deleteCheckedBtn" onclick="deleteCheckedTasks()">Delete Checked Tasks</button>
+      <button id="exportBtn" onclick="exportTaskList()">Export Task List</button>
+      <button id="highlightUrgentBtn" onclick="toggleHighlightUrgent()">Highlight Urgent Tasks</button>
+      <button id="newDayBtn" onclick="newDay()">🌅 New Day</button>
+      <div id="statusMsg" style="margin-top:0.5rem; font-size:0.85rem; color:#8fce8f; min-height:1.2em;"></div>
+      <textarea id="exportFallback" readonly style="display:none; width:100%; height:80px; margin-top:0.5rem; background:#1e1e1e; color:#fff; border:1px solid #444;"></textarea>
+    </div>
+
+    <div style="text-align:center; font-size:0.7rem; color:#888;">Routine Sprint Runner v18.4</div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   CONSTANTS
+   ============================================================ */
+const URGENCY_CONFIG = {
+  urgent:    { value: 80, label: 'Urgent' },
+  whenever:  { value: 20, label: 'Whenever' },
+  recurring: { value: 50, label: 'Recurring' },
+  sooner:    { value: 30, label: 'Sooner is Better' }
+};
+const IMPORTANCE_CONFIG = {
+  must:   { value: 3, label: 'Must-do' },
+  life:   { value: 2, label: 'Builds the life I want to live' },
+  others: { value: 2, label: 'Benefits those around me' },
+  none:   { value: 1, label: 'No big deal either way' }
+};
+const URGENT_INCREMENT_FACTOR = 2; // an undone urgent task gains this many times the importance-based daily increment a sooner-is-better task gets
+const URGENCY_MAX = 100;          // ceiling for any escalating urgency type
+const QUICK_WIN_MAX_MINUTES = 5; // a task this long or shorter is a quick win
+const FLOAT_EPS = 1e-9;          // tolerance when stacking fractional-minute durations
+const LOW_TIME_GUARD_MINUTES = 4;
+const SEGMENT_FLOOR_FRACTION = 0.8;
+const SORT_SECONDS_PER_QUESTION = 30;
+const SORT_QUESTIONS_PER_TASK = 3;
+const SORT_PLACEHOLDER_MINUTES = 5;
+const MIN_TASK_BLOCK = 30; // floor used both in unroll tail-rebalance and wind-down regrowth split
+const TERMINAL_BREAK_GROWTH_CAP = 2; // terminal break/wind-down can grow to at most this many times its original length
+const EXPORT_PREFIX = 'TASKLIST_EXPORT_V1:';
+const ROUTINE_EXPORT_PREFIX = 'ROUTINES_EXPORT_V1:';
+
+/* ============================================================
+   TASK STORAGE (own to this file — synced manually via paste/export)
+   ============================================================ */
+function loadTasks() {
+  const loaded = JSON.parse(localStorage.getItem('tasks')) || [];
+  return loaded.map(t => ({
+    ...t,
+    urgencyType: t.urgencyType === undefined ? null : t.urgencyType,
+    urgencyValue: t.urgencyValue === undefined ? null : t.urgencyValue,
+    importanceType: t.importanceType === undefined ? null : t.importanceType,
+    importanceValue: t.importanceValue === undefined ? null : t.importanceValue
+  }));
+}
+function saveTasks() { localStorage.setItem('tasks', JSON.stringify(tasks)); }
+let tasks = loadTasks();
+let taskId = tasks.length ? Math.max(...tasks.map(t => t.id)) : 0;
+let highlightUrgent = false;
+
+function getTaskById(id) { return tasks.find(t => t.id === id); }
+function isQuickWin(durationMin) { return durationMin !== null && durationMin !== undefined && durationMin <= QUICK_WIN_MAX_MINUTES; }
+
+let statusMsgTimeout = null;
+function showStatus(msg) {
+  const el = document.getElementById('statusMsg');
+  el.textContent = msg;
+  clearTimeout(statusMsgTimeout);
+  statusMsgTimeout = setTimeout(() => { el.textContent = ''; }, 6000);
+}
+
+function addTask() {
+  const input = document.getElementById('taskInput');
+  const name = input.value.trim();
+  if (!name) return;
+  if (name.startsWith(EXPORT_PREFIX)) { importTaskList(name); input.value = ''; return; }
+  if (name.startsWith(ROUTINE_EXPORT_PREFIX)) { importRoutines(name); input.value = ''; return; }
+  if (name.startsWith(HABIT_EXPORT_PREFIX)) { importHabitsPrompt(name); input.value = ''; return; }
+
+  taskId++;
+  tasks.push({
+    id: taskId, name, originalName: null, checked: false, duration: null,
+    urgencyType: null, urgencyValue: null, baseUrgencyValue: null,
+    importanceType: null, importanceValue: null
+  });
+  saveTasks();
+  input.value = '';
+  renderTaskList();
+  if (session) { recalc(); renderSession(); } else renderIdleSuggestion();
+}
+
+function exportTaskList() {
+  const exportData = tasks.filter(t => !t.habitId).map(t => ({
+    name: t.name, originalName: t.originalName, checked: t.checked, duration: t.duration,
+    urgencyType: t.urgencyType, urgencyValue: t.urgencyValue, baseUrgencyValue: t.baseUrgencyValue,
+    importanceType: t.importanceType, importanceValue: t.importanceValue
+  }));
+  const exportString = EXPORT_PREFIX + JSON.stringify(exportData);
+  const fallback = document.getElementById('exportFallback');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(exportString).then(() => {
+      showStatus(`Copied ${exportData.length} task(s) to clipboard.`);
+      fallback.style.display = 'none';
+    }).catch(() => {
+      fallback.value = exportString; fallback.style.display = 'block'; fallback.select();
+      showStatus('Clipboard unavailable — text shown below, select and copy manually.');
+    });
+  } else {
+    fallback.value = exportString; fallback.style.display = 'block'; fallback.select();
+    showStatus('Clipboard unavailable — text shown below, select and copy manually.');
+  }
+}
+
+function importTaskList(raw) {
+  let importedTasks;
+  try { importedTasks = JSON.parse(raw.slice(EXPORT_PREFIX.length)); }
+  catch (e) { showStatus('Could not import — the pasted text was not recognized.'); return; }
+
+  importedTasks.forEach(t => {
+    taskId++;
+    tasks.push({
+      id: taskId, name: t.name, originalName: t.originalName ?? null, checked: t.checked ?? false,
+      duration: t.duration ?? null, urgencyType: t.urgencyType ?? null, urgencyValue: t.urgencyValue ?? null,
+      baseUrgencyValue: t.baseUrgencyValue ?? null, importanceType: t.importanceType ?? null,
+      importanceValue: t.importanceValue ?? null
+    });
+  });
+  saveTasks();
+  renderTaskList();
+  if (session) { recalc(); renderSession(); } else renderIdleSuggestion();
+  showStatus(`Imported ${importedTasks.length} task(s).`);
+}
+
+function deleteCheckedTasks() {
+  tasks = tasks.filter(t => !t.checked);
+  saveTasks();
+  renderTaskList();
+}
+
+function newDay() {
+  tasks = tasks.filter(t => !t.checked || t.urgencyType === 'recurring');
+  tasks.forEach(t => {
+    if (t.urgencyType === 'recurring') {
+      if (t.checked) { t.urgencyValue = t.baseUrgencyValue; t.checked = false; }
+      else { t.urgencyValue = Math.min(t.urgencyValue + 10, URGENCY_MAX); }
+    } else if (t.urgencyType === 'sooner') {
+      if (!t.checked) t.urgencyValue = Math.min(t.urgencyValue + t.importanceValue, URGENCY_MAX);
+    } else if (t.urgencyType === 'urgent') {
+      if (!t.checked) t.urgencyValue = Math.min(t.urgencyValue + URGENT_INCREMENT_FACTOR * t.importanceValue, URGENCY_MAX);
+    }
+  });
+  idleMomentum = 0;
+  saveIdleMomentum();
+  dayCounter++;
+  saveDayCounter();
+  reorderHabitsOnNewDay();
+  syncHabitTasks();
+  renderHabits();
+  saveTasks();
+  renderTaskList();
+  if (session) { recalc(); renderSession(); } else renderIdleSuggestion();
+}
+
+function toggleHighlightUrgent() {
+  highlightUrgent = !highlightUrgent;
+  renderTaskList();
+}
+
+function toggleTaskChecked(id) {
+  // Manual toggle from the plain task list — never touches session/idle momentum,
+  // same principle as v16.10's currentOfferedTaskId scoping.
+  const t = getTaskById(id);
+  const wasUnchecked = !t.checked;
+  t.checked = !t.checked;
+  if (t.habitId) { if (t.checked) onHabitTaskChecked(t); else onHabitTaskUnchecked(t); }
+  saveTasks();
+  if (session && wasUnchecked && t.checked) {
+    session.completedLog.push({ name: t.name, type: 'task (manual)', actualSeconds: null });
+  }
+  renderTaskList();
+  if (session) { recalc(); renderSession(); } else renderIdleSuggestion();
+}
+
+function renderTaskList() {
+  const container = document.getElementById('taskList');
+  container.innerHTML = '';
+  tasks.forEach(t => {
+    const div = document.createElement('div');
+    const habit = t.habitId ? getHabit(t.habitId) : null;
+    const isUrgent = highlightUrgent && !t.checked && !t.habitId && t.urgencyValue !== null && t.urgencyValue >= URGENCY_CONFIG.urgent.value;
+    div.classList.add('taskRow');
+    if (isUrgent) div.classList.add('urgent-highlight');
+    if (habit) {
+      const color = HABIT_COLORS[habitState(habit).status];
+      div.style.borderLeftColor = color;
+      if (highlightUrgent && !t.checked) div.style.color = color;
+    }
+    const recurringIcon = (highlightUrgent && t.urgencyType === 'recurring') ? ' ↻' : '';
+    div.innerHTML = `<input type="checkbox" ${t.checked ? 'checked' : ''} onchange="toggleTaskChecked(${t.id})"> ${t.name}${recurringIcon}`;
+    container.appendChild(div);
+  });
+  updateTaskEstimate();
+  renderHabitMigrationPrompt();
+}
+
+function markAsLong(id) {
+  const t = getTaskById(id);
+  t.originalName = t.name;
+  t.name = `Identify the first step of ${t.originalName}`;
+  t.duration = 5;
+  saveTasks();
+  renderTaskList();
+  if (session) { recalc(); renderSession(); } else renderIdleSuggestion();
+}
+
+function eligiblePool() {
+  return tasks.filter(t => !t.checked && t.duration !== null && t.urgencyType !== null && t.importanceType !== null)
+    .map(t => ({ id: t.id, duration: t.duration, score: t.urgencyValue + t.importanceValue * 15 }));
+}
+function uncategorizedTasks() {
+  return tasks.filter(t => !t.checked && (t.duration === null || t.urgencyType === null || t.importanceType === null));
+}
+// Picks which task to prompt next, batched by field: every task's duration
+// gets asked before any task's urgency, etc. — rather than fully resolving
+// one task before moving to the next.
+function nextCategorizationTarget() {
+  const pool = uncategorizedTasks();
+  return pool.find(t => t.duration === null)
+    || pool.find(t => t.urgencyType === null)
+    || pool.find(t => t.importanceType === null)
+    || null;
+}
+
+// Shared categorization prompt — used by idle mode, sortTasks segments, and
+// the taskTime mid-block interrupt when a freshly added task needs sorting.
+function categorizationPromptHTML(t) {
+  if (t.duration === null) {
+    return `<h3>🕰️ Set Duration:</h3><p><strong>${t.name}</strong><br>
+      <button onclick="setCategorization(${t.id}, 'duration', 5)">5 min</button>
+      <button onclick="setCategorization(${t.id}, 'duration', 15)">15 min</button>
+      <button onclick="setCategorization(${t.id}, 'duration', 30)">30 min</button>
+      <button onclick="markAsLong(${t.id})">Long (1 hr+)</button></p>`;
+  } else if (t.urgencyType === null) {
+    return `<h3>📌 Set Urgency:</h3><p><strong>${t.originalName || t.name}</strong><br>
+      ${Object.keys(URGENCY_CONFIG).filter(k => k !== 'recurring').map(k => `<button onclick="setCategorization(${t.id}, 'urgency', '${k}')">${URGENCY_CONFIG[k].label}</button>`).join('')}</p>`;
+  } else {
+    return `<h3>⭐ Set Importance:</h3><p><strong>${t.originalName || t.name}</strong><br>
+      ${Object.keys(IMPORTANCE_CONFIG).map(k => `<button onclick="setCategorization(${t.id}, 'importance', '${k}')">${IMPORTANCE_CONFIG[k].label}</button>`).join('')}</p>`;
+  }
+}
+function setCategorization(taskId, field, value) {
+  const t = getTaskById(taskId);
+  if (field === 'duration') t.duration = value;
+  else if (field === 'urgency') { t.urgencyType = value; t.urgencyValue = URGENCY_CONFIG[value].value; t.baseUrgencyValue = URGENCY_CONFIG[value].value; }
+  else if (field === 'importance') { t.importanceType = value; t.importanceValue = IMPORTANCE_CONFIG[value].value; }
+  saveTasks();
+  renderTaskList();
+  if (session) { recalc(); renderSession(); } else renderIdleSuggestion();
+}
+
+/* ============================================================
+   IDLE MODE — suggestion engine for when no session is running,
+   equivalent to the main app's plain sprint suggestion.
+   ============================================================ */
+let idleMomentum = parseInt(localStorage.getItem('idleMomentum')) || 0;
+function saveIdleMomentum() { localStorage.setItem('idleMomentum', idleMomentum); }
+
+function renderIdleSuggestion() {
+  if (session) return;
+  const el = document.getElementById('activeSegment');
+  const pool = eligiblePool();
+  const quickWins = pool.filter(t => isQuickWin(t.duration)).sort((a, b) => b.score - a.score);
+  const readyQuickWin = quickWins.length && idleMomentum < 3;
+
+  const nextCat = nextCategorizationTarget();
+  if (nextCat && !readyQuickWin) { el.innerHTML = categorizationPromptHTML(nextCat); return; }
+
+  if (pool.length === 0) { el.innerHTML = '<p>🎉 All tasks complete!</p>'; return; }
+  const chosen = readyQuickWin ? quickWins[0] : pool.slice().sort((a, b) => b.score - a.score)[0];
+  const t = getTaskById(chosen.id);
+  el.innerHTML = `<h3>${isQuickWin(t.duration) ? '⏱️ Quick Win' : '🔥 Suggested Task'}:</h3>
+    <p><input type="checkbox" onchange="completeIdleTask(${t.id})"> <strong>${t.name}</strong></p>`;
+}
+function completeIdleTask(id) {
+  const t = getTaskById(id);
+  t.checked = true;
+  if (t.habitId) onHabitTaskChecked(t);
+  idleMomentum = isQuickWin(t.duration) ? idleMomentum + 1 : 0;
+  saveIdleMomentum();
+  saveTasks();
+  renderTaskList();
+  renderIdleSuggestion();
+}
+
+/* ============================================================
+   ROUTINE STORAGE
+   ============================================================ */
+function loadRoutines() {
+  const stored = JSON.parse(localStorage.getItem('routines'));
+  let list = (stored && stored.length) ? stored : [];
+  if (!list.some(r => r.id === 0)) list = [sprintRoutine(), ...list]; // ensure Sprint always exists, even for pre-existing routine data
+  if (list.length === 1) list.push(defaultRoutine()); // first-ever run — also seed the example routine
+  ensureSegmentIds(list); // migration: give any segment saved before ids existed a stable one
+  localStorage.setItem('routines', JSON.stringify(list));
+  return list;
+}
+function ensureSegmentIds(routineList) {
+  routineList.forEach(r => {
+    r.segments.forEach(s => { if (!s.id) s.id = buildSegmentUid(); });
+  });
+}
+function saveRoutines() { localStorage.setItem('routines', JSON.stringify(routines)); }
+
+function exportRoutines() {
+  const exportString = ROUTINE_EXPORT_PREFIX + JSON.stringify(routines);
+  const fallback = document.getElementById('exportFallback');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(exportString).then(() => {
+      showStatus(`Copied ${routines.length} routine(s) to clipboard.`);
+      fallback.style.display = 'none';
+    }).catch(() => {
+      fallback.value = exportString; fallback.style.display = 'block'; fallback.select();
+      showStatus('Clipboard unavailable — text shown below, select and copy manually.');
+    });
+  } else {
+    fallback.value = exportString; fallback.style.display = 'block'; fallback.select();
+    showStatus('Clipboard unavailable — text shown below, select and copy manually.');
+  }
+}
+
+function importRoutines(raw) {
+  let imported;
+  try { imported = JSON.parse(raw.slice(ROUTINE_EXPORT_PREFIX.length)); }
+  catch (e) { showStatus('Could not import routines — the pasted text was not recognized.'); return; }
+  if (!confirm(`Import ${imported.length} routine(s)? This replaces your current routine list.`)) return;
+  routines = imported.some(r => r.id === 0) ? imported : [sprintRoutine(), ...imported];
+  saveRoutines();
+  renderRoutineList();
+  showStatus(`Imported ${imported.length} routine(s).`);
+}
+function sprintRoutine() {
+  return { id: 0, name: 'Sprint', segments: [{ type: 'taskTime', fillRemaining: true, startMomentum: 'auto' }] };
+}
+function defaultRoutine() {
+  return {
+    id: 1,
+    name: 'Getting home from work',
+    segments: [
+      { type: 'fixed', name: 'Put away work bag', duration: 5 },
+      { type: 'fixed', name: 'Brain dump tasks', duration: 5 },
+      { type: 'sortTasks' },
+      { type: 'fixed', name: 'Clean up around the house', duration: 30 },
+      { type: 'fixed', name: 'Dinner', duration: 40 },
+      { type: 'break', name: 'Break', duration: 20 },
+      { type: 'fixed', name: 'Kettle / clean up / tea', duration: 10 },
+      { type: 'repeatUntilEnd', taskMax: 60, breakLen: 15, startMomentum: 'auto' },
+      { type: 'break', name: 'Wind Down', duration: 30 }
+    ]
+  };
+}
+let routines = loadRoutines();
+
+/* ============================================================
+   ROUTINE EDITOR UI
+   ============================================================ */
+function renderRoutineList() {
+  const el = document.getElementById('routineList');
+  el.innerHTML = '';
+  routines.forEach(r => {
+    const div = document.createElement('div');
+    div.style.marginBottom = '6px';
+    div.innerHTML = `<strong>${r.name}</strong> (${r.segments.length} segment${r.segments.length === 1 ? '' : 's'}) `
+      + `<button onclick="showRoutineEditor(${r.id})">Edit</button>`
+      + (r.id === 0 ? '' : `<button id="del-${r.id}" onclick="deleteRoutine(${r.id})">Delete</button>`);
+    el.appendChild(div);
+  });
+  populateRoutineSelect();
+}
+function populateRoutineSelect() {
+  const sel = document.getElementById('routineSelect');
+  const prev = sel.value;
+  sel.innerHTML = routines.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+  sel.value = routines.some(r => String(r.id) === prev) ? prev : '0'; // default to Sprint
+}
+let pendingDeleteId = null;
+function deleteRoutine(id) {
+  if (pendingDeleteId !== id) {
+    pendingDeleteId = id;
+    const btn = document.getElementById(`del-${id}`);
+    if (btn) btn.textContent = 'Confirm?';
+    return;
+  }
+  pendingDeleteId = null;
+  routines = routines.filter(r => r.id !== id);
+  saveRoutines();
+  renderRoutineList();
+}
+
+let editingRoutine = null;
+function syncEditorNameField() {
+  const nameInput = document.getElementById('editRoutineName');
+  if (nameInput && editingRoutine) editingRoutine.name = nameInput.value;
+}
+function showRoutineEditor(id) {
+  editingRoutine = id ? JSON.parse(JSON.stringify(routines.find(r => r.id === id))) : { id: Date.now(), name: 'New Routine', segments: [] };
+  renderRoutineEditor();
+}
+function renderRoutineEditor() {
+  const el = document.getElementById('routineEditor');
+  el.style.display = 'block';
+  const segRows = editingRoutine.segments.map((s, i) => {
+    let desc = '';
+    if (s.type === 'fixed') desc = `Fixed: ${s.name} (${s.duration} min)`;
+    if (s.type === 'break') desc = `Break: ${s.name || 'Break'} (${s.duration} min)`;
+    if (s.type === 'taskTime') desc = `Task Time (${s.fillRemaining ? 'fills remaining time' : s.duration + ' min'}, momentum: ${momentumLabel(s.startMomentum)})`;
+    if (s.type === 'sortTasks') desc = 'Sort Tasks (auto-timed)';
+    if (s.type === 'repeatUntilEnd') desc = `Repeat until end: task ≤${s.taskMax}min / break ${s.breakLen}min, momentum: ${momentumLabel(s.startMomentum)}`;
+    return `<div class="segment-row"><span class="tag">${i + 1}</span> ${desc} <button onclick="removeEditorSegment(${i})">✕</button></div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <label>Routine name: <input type="text" id="editRoutineName" value="${editingRoutine.name}"></label>
+    <div style="margin:0.5rem 0;">${segRows}</div>
+    <div style="border-top:1px solid #333; padding-top:0.5rem;">
+      <select id="newSegType" onchange="renderNewSegFields()">
+        <option value="fixed">Fixed activity</option>
+        <option value="break">Break</option>
+        <option value="taskTime">Task time (standalone)</option>
+        <option value="sortTasks">Sort tasks</option>
+        <option value="repeatUntilEnd">Repeat until end</option>
+      </select>
+      <div id="newSegFields" style="margin-top:0.4rem;"></div>
+      <button onclick="addEditorSegment()">Add Segment</button>
+    </div>
+    <div style="margin-top:0.75rem;">
+      <button onclick="saveRoutineEditor()">Save Routine</button>
+      <button onclick="cancelRoutineEditor()">Cancel</button>
+    </div>
+  `;
+  renderNewSegFields();
+}
+function momentumLabel(v) {
+  if (v === 0) return 'start at 0 (quick win)';
+  if (v === 3) return 'start at 3 (top priority)';
+  return 'auto';
+}
+function momentumChoiceHTML() {
+  return `<div class="momentumChoice">Starting momentum:
+    <label><input type="radio" name="startMomentum" value="auto" checked> Auto</label>
+    <label><input type="radio" name="startMomentum" value="0"> Start at 0 (quick win)</label>
+    <label><input type="radio" name="startMomentum" value="3"> Start at 3 (top priority)</label>
+  </div>`;
+}
+function readMomentumChoice() {
+  const checked = document.querySelector('input[name="startMomentum"]:checked');
+  if (!checked || checked.value === 'auto') return 'auto';
+  return parseInt(checked.value);
+}
+function renderNewSegFields() {
+  const type = document.getElementById('newSegType').value;
+  const el = document.getElementById('newSegFields');
+  if (type === 'fixed' || type === 'break') {
+    el.innerHTML = `<input type="text" id="segName" placeholder="Name"> <input type="number" id="segDuration" placeholder="Minutes" style="width:70px;">`;
+    const nameEl = document.getElementById('segName');
+    const durEl = document.getElementById('segDuration');
+    const tryAdd = () => { if (nameEl.value.trim() && durEl.value !== '') addEditorSegment(); };
+    nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') tryAdd(); });
+    durEl.addEventListener('keydown', e => { if (e.key === 'Enter') tryAdd(); });
+  } else if (type === 'taskTime') {
+    el.innerHTML = `<input type="number" id="segDuration" placeholder="Minutes" style="width:70px;"> ${momentumChoiceHTML()}`;
+  } else if (type === 'sortTasks') {
+    el.innerHTML = `<em>No fields needed — duration is calculated automatically.</em>`;
+  } else if (type === 'repeatUntilEnd') {
+    el.innerHTML = `Task max <input type="number" id="segTaskMax" value="60" style="width:60px;"> min,
+      break <input type="number" id="segBreakLen" value="15" style="width:60px;"> min
+      ${momentumChoiceHTML()}
+      <div style="font-size:0.8rem; color:#888; margin-top:2px;">Add a "Break" segment after this one for a wind-down.</div>`;
+  }
+}
+function numOr(elementId, fallback) {
+  const v = parseFloat(document.getElementById(elementId).value);
+  return isNaN(v) ? fallback : v;
+}
+function addEditorSegment() {
+  const type = document.getElementById('newSegType').value;
+  if (type === 'fixed' || type === 'break') {
+    const name = document.getElementById('segName').value.trim() || (type === 'break' ? 'Break' : 'Activity');
+    const duration = numOr('segDuration', 5);
+    editingRoutine.segments.push({ type, name, duration, id: buildSegmentUid() });
+  } else if (type === 'taskTime') {
+    const duration = numOr('segDuration', 30);
+    editingRoutine.segments.push({ type, duration, startMomentum: readMomentumChoice(), id: buildSegmentUid() });
+  } else if (type === 'sortTasks') {
+    editingRoutine.segments.push({ type, id: buildSegmentUid() });
+  } else if (type === 'repeatUntilEnd') {
+    const taskMax = numOr('segTaskMax', 60);
+    const breakLen = numOr('segBreakLen', 15);
+    editingRoutine.segments.push({ type, taskMax, breakLen, startMomentum: readMomentumChoice(), id: buildSegmentUid() });
+  }
+  syncEditorNameField();
+  renderRoutineEditor();
+}
+function removeEditorSegment(i) {
+  syncEditorNameField();
+  editingRoutine.segments.splice(i, 1);
+  renderRoutineEditor();
+}
+function saveRoutineEditor() {
+  syncEditorNameField();
+  editingRoutine.name = editingRoutine.name.trim() || 'Untitled Routine';
+  const idx = routines.findIndex(r => r.id === editingRoutine.id);
+  if (idx >= 0) routines[idx] = editingRoutine; else routines.push(editingRoutine);
+  saveRoutines();
+  cancelRoutineEditor();
+  renderRoutineList();
+}
+function cancelRoutineEditor() {
+  editingRoutine = null;
+  document.getElementById('routineEditor').style.display = 'none';
+}
+
+/* ============================================================
+   PLANNING ENGINE
+   ============================================================ */
+function simulateTaskTime(normalPool, lowPool, momentum, budgetMinutes) {
+  let remaining = budgetMinutes;
+  let mom = momentum;
+  const planned = [];
+  let normal = normalPool.slice();
+  let low = lowPool.slice();
+  while (remaining > FLOAT_EPS && (normal.length > 0 || low.length > 0)) {
+    const working = normal.length > 0 ? normal : low;
+    const quickWins = working.filter(t => isQuickWin(t.duration)).sort((a, b) => b.score - a.score);
+    let chosen = (quickWins.length && mom < 3) ? quickWins[0] : working.slice().sort((a, b) => b.score - a.score)[0];
+    planned.push(chosen.id);
+    normal = normal.filter(t => t.id !== chosen.id);
+    low = low.filter(t => t.id !== chosen.id);
+    remaining -= chosen.duration;
+    mom = isQuickWin(chosen.duration) ? mom + 1 : 0;
+  }
+  return { plannedTaskIds: planned, remainingNormal: normal, remainingLow: low, momentumAfter: mom };
+}
+
+// Which planned tasks actually fit in the remaining budget. The first task
+// (the current one) always fits regardless of size. After that, rather than
+// stopping at the first task that's too big, keep scanning: a later, smaller
+// task can fill the gap a postponed bigger one leaves behind. Anything that
+// doesn't fit is postponed, not dropped — if the budget grows again on a
+// later recalc, this naturally re-includes it since it's recomputed fresh.
+function trimListToDuration(fullIds, budgetMinutes) {
+  let remaining = budgetMinutes;
+  const kept = [];
+  fullIds.forEach((id, i) => {
+    const t = getTaskById(id);
+    if (!t) return;
+    if (i === 0 || t.duration <= remaining + FLOAT_EPS) { kept.push(id); remaining -= t.duration; }
+    // else: postponed — leave it out, but it stays in fullPlannedTaskIds for display/greying
+  });
+  return kept;
+}
+
+function unrollRoutine(routineSegments, totalBudgetMinutes) {
+  const flat = [];
+  let used = 0;
+  routineSegments.forEach((tmpl, i) => {
+    if (tmpl.type === 'repeatUntilEnd') {
+      // Reserve time for whatever comes after the repeat in the template
+      // (e.g. a trailing wind-down break) so the repeat doesn't consume it.
+      let reservedForLater = 0;
+      for (let j = i + 1; j < routineSegments.length; j++) {
+        const later = routineSegments[j];
+        if (later.type === 'sortTasks') reservedForLater += SORT_PLACEHOLDER_MINUTES;
+        else if (later.type === 'taskTime' && !later.fillRemaining) reservedForLater += (later.duration || 0);
+        else if (later.type === 'fixed' || later.type === 'break') reservedForLater += (later.duration || 0);
+      }
+      const remaining = Math.max(0, totalBudgetMinutes - used - reservedForLater);
+      const expanded = unrollRepeatBlock(remaining, tmpl.taskMax, tmpl.breakLen, tmpl.startMomentum);
+      expanded.forEach(s => { flat.push(s); used += s.originalDuration; });
+    } else if (tmpl.type === 'sortTasks') {
+      flat.push({ type: 'sortTasks', name: 'Sort Tasks', originalDuration: SORT_PLACEHOLDER_MINUTES, computedDurationPending: true });
+      used += SORT_PLACEHOLDER_MINUTES;
+    } else if (tmpl.type === 'taskTime' && tmpl.fillRemaining) {
+      const remaining = Math.max(0, totalBudgetMinutes - used);
+      flat.push({ type: 'taskTime', originalDuration: remaining, startMomentum: tmpl.startMomentum || 'auto' });
+      used += remaining;
+    } else {
+      flat.push({ type: tmpl.type, name: tmpl.name, originalDuration: tmpl.duration, startMomentum: tmpl.startMomentum, templateId: tmpl.id });
+      used += tmpl.duration;
+    }
+  });
+  return flat;
+}
+
+// Repeats taskTime+break blocks to fill the given budget, ending on a
+// taskTime block (no trailing break) so that whatever the routine places
+// after the repeat — typically an explicit "wind-down" break segment —
+// follows directly with no gap.
+function unrollRepeatBlock(remainingMinutes, taskMax, breakLen, startMomentum) {
+  const mom = startMomentum || 'auto';
+  const segs = [];
+  let remaining = remainingMinutes;
+  let lastBlockDuration = null;
+
+  while (remaining > 0) {
+    if (remaining >= taskMax + breakLen) {
+      segs.push({ type: 'taskTime', originalDuration: taskMax, startMomentum: mom, repeatGen: true });
+      segs.push({ type: 'break', name: 'Break', originalDuration: breakLen, repeatGen: true });
+      remaining -= (taskMax + breakLen);
+      lastBlockDuration = taskMax;
+    } else {
+      if (lastBlockDuration === null) {
+        segs.push({ type: 'taskTime', originalDuration: Math.max(remaining, 0), startMomentum: mom, repeatGen: true });
+        remaining = 0;
+      } else {
+        const prevSeg = segs[segs.length - 2];
+        const combinedTaskTime = prevSeg.originalDuration + remaining;
+        const each = combinedTaskTime / 2;
+        if (each >= MIN_TASK_BLOCK) {
+          prevSeg.originalDuration = each;
+          segs.push({ type: 'taskTime', originalDuration: each, startMomentum: mom, repeatGen: true });
+        } else {
+          segs.pop(); // drop the break between them, folding its time into the merged block
+          prevSeg.originalDuration = combinedTaskTime + breakLen;
+        }
+        remaining = 0;
+      }
+    }
+  }
+  return segs;
+}
+
+let session = null;
+function buildSegmentUid() { return 'seg_' + Math.random().toString(36).slice(2, 9); }
+
+function getElapsedMinutes(seg) { return (Date.now() - seg.activatedAt) / 60000; }
+
+// Determine the momentum a taskTime segment should start with, given its own
+// startMomentum setting and what preceded it.
+function resolveStartMomentum(seg, prevSeg, carriedMomentum) {
+  if (seg.startMomentum === 0 || seg.startMomentum === 3) return seg.startMomentum;
+  if (!prevSeg) return carriedMomentum;
+  if (prevSeg.type === 'break' || prevSeg.type === 'windDown') return 0;
+  if (prevSeg.type === 'fixed' || prevSeg.type === 'sortTasks') return 3;
+  return carriedMomentum;
+}
+
+// Called whenever a segment becomes the active one. A task-time block starts
+// with its derived/configured momentum (0 after a break, 3 after a fixed
+// activity, or its explicit setting); from then on session.momentum — which
+// moves only when tasks actually complete — is the source of truth. Without
+// this, every recalc re-derived the block's starting momentum and ignored
+// what had happened inside the block so far.
+function beginSegmentMomentum(seg, prevSeg) {
+  if (seg.type === 'taskTime') session.momentum = resolveStartMomentum(seg, prevSeg, session.momentum);
+}
+
+// Restore step: resets currentDuration to baseline for every not-yet-completed
+// segment (using elapsed-adjusted baseline for whichever one is active — this
+// is what lets an early finish earlier in a block cover a later overrun in
+// the same block before anything else has to compress), and re-simulates
+// taskTime plans fresh against the current task pool.
+function resimulateFromBaseline(segments) {
+  const deprioritized = session.deprioritizedTaskIds || [];
+  const full = eligiblePool();
+  let pool = full.filter(t => !deprioritized.includes(t.id));
+  let lowPool = full.filter(t => deprioritized.includes(t.id));
+  let momentum = session.momentum;
+
+  segments.forEach((seg, i) => {
+    if (seg.status === 'completed') return;
+    if (seg.status === 'active') {
+      const elapsed = getElapsedMinutes(seg);
+      seg.currentDuration = Math.max(0, seg.originalDuration - elapsed);
+      seg._baseline = seg.currentDuration;
+    } else {
+      seg.currentDuration = seg.originalDuration;
+      seg._baseline = seg.originalDuration;
+    }
+    if (seg.type === 'taskTime') {
+      const prevSeg = segments[i - 1];
+      const startMom = seg.status === 'active' ? momentum : resolveStartMomentum(seg, prevSeg, momentum);
+
+      // Pin the current in-progress task so a recalc (e.g. from categorizing
+      // a task mid-block) can't swap it out from under the user — only the
+      // rest of the queue behind it gets re-planned.
+      const pinnedId = seg.status === 'active' ? seg.pinnedCurrentTaskId : null;
+      const pinnedTask = pinnedId ? getTaskById(pinnedId) : null;
+
+      if (pinnedTask && !pinnedTask.checked) {
+        pool = pool.filter(t => t.id !== pinnedId);
+        lowPool = lowPool.filter(t => t.id !== pinnedId);
+        const momAfterPinned = isQuickWin(pinnedTask.duration) ? startMom + 1 : 0;
+        const restBudget = Math.max(0, seg.currentDuration - pinnedTask.duration);
+        const sim = simulateTaskTime(pool, lowPool, momAfterPinned, restBudget);
+        seg.fullPlannedTaskIds = [pinnedId, ...sim.plannedTaskIds];
+        pool = sim.remainingNormal;
+        lowPool = sim.remainingLow;
+        momentum = sim.momentumAfter;
+      } else {
+        const sim = simulateTaskTime(pool, lowPool, startMom, seg.currentDuration);
+        seg.fullPlannedTaskIds = sim.plannedTaskIds;
+        pool = sim.remainingNormal;
+        lowPool = sim.remainingLow;
+        momentum = sim.momentumAfter;
+        if (seg.status === 'active') seg.pinnedCurrentTaskId = seg.fullPlannedTaskIds[0] || null;
+      }
+    } else if (seg.type === 'break' || seg.type === 'windDown') {
+      momentum = 0;
+    }
+  });
+}
+
+function compressOrExpand(segments, remainingBudgetMinutes) {
+  const pending = segments.filter(s => s.status !== 'completed');
+  const nominalTotal = pending.reduce((sum, s) => sum + s.currentDuration, 0);
+  let repeatSurplus = 0;
+
+  if (remainingBudgetMinutes < nominalTotal) {
+    const deficit = nominalTotal - remainingBudgetMinutes;
+    const compressibleTotal = pending.reduce((s, seg) => s + seg._baseline * (1 - SEGMENT_FLOOR_FRACTION), 0);
+    const shrinkFrac = compressibleTotal > 0 ? Math.min(1, deficit / compressibleTotal) : 0;
+    pending.forEach(seg => { seg.currentDuration = seg._baseline - seg._baseline * (1 - SEGMENT_FLOOR_FRACTION) * shrinkFrac; });
+    const compressedTotal = pending.reduce((s, seg) => s + seg.currentDuration, 0);
+    let remainingDeficit = compressedTotal - remainingBudgetMinutes;
+    if (remainingDeficit > 0.01) {
+      for (let i = pending.length - 1; i >= 0 && remainingDeficit > 0.01; i--) {
+        const seg = pending[i];
+        if (seg.type !== 'taskTime') continue;
+        const cut = Math.min(seg.currentDuration, remainingDeficit);
+        seg.currentDuration -= cut;
+        remainingDeficit -= cut;
+      }
+    }
+  } else {
+    const surplus = remainingBudgetMinutes - nominalTotal;
+    if (surplus > 0.01) {
+      if (session.repeatConfig) {
+        // A repeatUntilEnd precedes the final break — surplus should spawn
+        // more task/break cycles rather than grow the break. Handled by the
+        // caller (growRepeatWithSurplus), since that needs to splice into
+        // the full segments array, not just the pending slice here.
+        repeatSurplus = surplus;
+      } else {
+        // No repeat block — only fixed-length task blocks. Surplus flows to
+        // the LAST break/windDown in the sequence only; earlier, non-terminal
+        // breaks keep their planned length rather than growing. Capped so a
+        // long run of early finishes doesn't balloon it indefinitely — any
+        // surplus beyond the cap just goes unused (the session finishes early).
+        const terminalBreak = [...pending].reverse().find(s => s.type === 'break' || s.type === 'windDown');
+        if (terminalBreak) {
+          const cap = terminalBreak.originalDuration * TERMINAL_BREAK_GROWTH_CAP;
+          terminalBreak.currentDuration = Math.min(cap, terminalBreak.currentDuration + surplus);
+        }
+      }
+    }
+  }
+
+  pending.forEach(seg => {
+    if (seg.type === 'taskTime') seg.plannedTaskIds = trimListToDuration(seg.fullPlannedTaskIds || [], seg.currentDuration);
+  });
+
+  return repeatSurplus;
+}
+
+// Converts surplus time into fresh task/break cycles (reusing the same
+// unroll logic as the initial plan) spliced in right before the terminal
+// break, rather than letting that break absorb the time itself.
+function growRepeatWithSurplus(segments, surplusMinutes) {
+  if (surplusMinutes < MIN_TASK_BLOCK || !session.repeatConfig) return false;
+  const cfg = session.repeatConfig;
+  const newSegs = unrollRepeatBlock(surplusMinutes, cfg.taskMax, cfg.breakLen, cfg.startMomentum)
+    .map(s => ({ ...s, uid: buildSegmentUid(), status: 'pending', actualSecondsSpent: 0, completedTaskLog: [] }));
+  const pending = segments.filter(s => s.status !== 'completed');
+  const terminalBreak = [...pending].reverse().find(s => s.type === 'break' || s.type === 'windDown');
+  const insertAt = terminalBreak ? segments.indexOf(terminalBreak) : segments.length;
+  segments.splice(insertAt, 0, ...newSegs);
+  return true;
+}
+
+// When something runs so long that the 80% compression floor can't absorb the
+// overrun, squashing the remaining task blocks (and leaving the breaks nearly
+// intact) gives a bad schedule: break, tiny task block, break, tiny task block.
+// Instead, throw away the not-yet-started repeat-generated segments and rebuild
+// them from the time that is actually left, using the same unroll logic as the
+// initial plan. Anything outside the repeat (e.g. a trailing wind-down break)
+// keeps its slot and its reserved time.
+function replanRepeatTail(segments, remainingBudget) {
+  const cfg = session.repeatConfig;
+  if (!cfg) return false;
+  const pending = segments.filter(s => s.status !== 'completed');
+  const nominalTotal = pending.reduce((sum, s) => sum + s.currentDuration, 0);
+  const slack = pending.reduce((sum, s) => sum + s._baseline * (1 - SEGMENT_FLOOR_FRACTION), 0);
+  if (nominalTotal - remainingBudget <= slack) return false; // gentle compression can handle it
+
+  const repeatPending = segments.filter(s => s.repeatGen && s.status === 'pending');
+  if (!repeatPending.length) return false;
+  const repeatTotal = repeatPending.reduce((sum, s) => sum + s.currentDuration, 0);
+  const keepTotal = nominalTotal - repeatTotal; // active segment's remainder + non-repeat pending segments
+  const avail = remainingBudget - keepTotal;
+  if (avail >= repeatTotal - FLOAT_EPS) return false; // rebuilding can't recover any time
+
+  const firstIdx = segments.indexOf(repeatPending[0]);
+  const prev = segments.slice(0, firstIdx).filter(s => !repeatPending.includes(s)).pop();
+  segments.splice(0, segments.length, ...segments.filter(s => !repeatPending.includes(s)));
+
+  const insertAt = prev ? segments.indexOf(prev) + 1 : 0;
+  const fresh = [];
+  let budget = avail;
+  // If the block just before the gap is a task block, the next thing is a break.
+  if (prev && prev.type === 'taskTime') {
+    if (budget >= cfg.breakLen + MIN_TASK_BLOCK) {
+      fresh.push({ type: 'break', name: 'Break', originalDuration: cfg.breakLen, repeatGen: true });
+      budget -= cfg.breakLen;
+    } else {
+      budget = 0;
+    }
+  }
+  if (budget >= MIN_TASK_BLOCK) {
+    unrollRepeatBlock(budget, cfg.taskMax, cfg.breakLen, cfg.startMomentum).forEach(s => fresh.push(s));
+  }
+  const newSegs = fresh.map(s => ({ ...s, uid: buildSegmentUid(), status: 'pending', actualSecondsSpent: 0, completedTaskLog: [] }));
+  segments.splice(insertAt, 0, ...newSegs);
+  return true;
+}
+
+function computeSortTasksBaselineIfDue(segments) {
+  segments.forEach((seg, i) => {
+    if (seg.type === 'sortTasks' && seg.computedDurationPending) {
+      const prev = segments[i - 1];
+      if (prev && prev.status === 'completed') {
+        const count = uncategorizedTasks().length;
+        seg.originalDuration = Math.max(count * SORT_QUESTIONS_PER_TASK * (SORT_SECONDS_PER_QUESTION / 60), 0.5);
+        seg.computedDurationPending = false;
+      }
+    }
+  });
+}
+
+function recalc(depth) {
+  depth = depth || 0;
+  computeSortTasksBaselineIfDue(session.segments);
+  resimulateFromBaseline(session.segments);
+  const remainingBudget = (session.endTime - Date.now()) / 60000;
+  if (depth < 5 && replanRepeatTail(session.segments, remainingBudget)) {
+    recalc(depth + 1);
+    return;
+  }
+  const repeatSurplus = compressOrExpand(session.segments, remainingBudget);
+  if (depth < 5 && repeatSurplus >= MIN_TASK_BLOCK && growRepeatWithSurplus(session.segments, repeatSurplus)) {
+    recalc(depth + 1);
+    return;
+  }
+  saveSession();
+}
+
+/* ============================================================
+   SESSION LIFECYCLE
+   ============================================================ */
+function saveSession() { localStorage.setItem('routineSession', JSON.stringify(session)); }
+function loadSessionFromStorage() { return JSON.parse(localStorage.getItem('routineSession')) || null; }
+function clearSessionStorage() { localStorage.removeItem('routineSession'); }
+
+function startSession() {
+  const routineId = parseInt(document.getElementById('routineSelect').value);
+  const routine = routines.find(r => r.id === routineId);
+  const hours = parseFloat(document.getElementById('sessionHours').value) || 0;
+  const minutes = parseFloat(document.getElementById('sessionMinutes').value) || 0;
+  const totalBudget = hours * 60 + minutes;
+  if (totalBudget <= 0) { showStatus('Enter a session length greater than 0.'); return; }
+
+  const flat = unrollRoutine(routine.segments, totalBudget).map(s => ({
+    ...s, uid: buildSegmentUid(), status: 'pending', actualSecondsSpent: 0, completedTaskLog: []
+  }));
+  flat[0].status = 'active';
+  flat[0].activatedAt = Date.now();
+  flat[0].taskStartedAt = Date.now();
+
+  const repeatTemplate = routine.segments.find(s => s.type === 'repeatUntilEnd');
+  const repeatConfig = repeatTemplate
+    ? { taskMax: repeatTemplate.taskMax, breakLen: repeatTemplate.breakLen, startMomentum: repeatTemplate.startMomentum || 'auto' }
+    : null;
+
+  session = {
+    routineId, startTime: Date.now(), endTime: Date.now() + totalBudget * 60000,
+    momentum: 0, deprioritizedTaskIds: [], completedLog: [], segments: flat, repeatConfig
+  };
+  beginSegmentMomentum(flat[0], null);
+
+  recalc();
+  document.getElementById('setupPanel').style.display = 'none';
+  document.getElementById('wrapupPanel').style.display = 'none';
+  document.getElementById('progressBar').style.display = 'flex';
+  document.getElementById('sessionButtons').style.display = 'block';
+  startTicker();
+  renderSession();
+}
+
+let endSessionPending = false;
+function endSession() {
+  const btn = document.getElementById('endSessionBtn');
+  if (!endSessionPending) {
+    endSessionPending = true;
+    if (btn) btn.textContent = 'Confirm End?';
+    setTimeout(() => { endSessionPending = false; if (btn) btn.textContent = 'End Session'; }, 4000);
+    return;
+  }
+  endSessionPending = false;
+  terminateSession();
+}
+
+function terminateSession() {
+  clearInterval(tickerInterval);
+  clearSessionStorage();
+  document.getElementById('progressBar').style.display = 'none';
+  document.getElementById('lowTimeWarning').style.display = 'none';
+  document.getElementById('sessionButtons').style.display = 'none';
+  document.getElementById('activeSegment').innerHTML = ''; // clear any stale "planned for this block" content
+  const completedLog = session ? session.completedLog : [];
+  const fixedCompletions = session
+    ? session.segments.filter(s => s.type === 'fixed' && s.status === 'completed' && s.templateId)
+    : [];
+  const routineId = session ? session.routineId : null;
+  const taskCompletions = completedLog.filter(l => l.type === 'task' && l.taskId != null && l.actualSeconds != null);
+  session = null;
+  renderWrapup(completedLog, fixedCompletions, routineId, taskCompletions);
+}
+
+function renderWrapup(log, fixedCompletions, routineId, taskCompletions) {
+  document.getElementById('wrapupPanel').style.display = 'block';
+  const list = document.getElementById('wrapupList');
+  if (!log.length) {
+    list.innerHTML = '<p>Nothing completed this session.</p>';
+  } else {
+    list.innerHTML = `<p>${log.length} item(s) completed:</p><ul>` +
+      log.map(l => `<li>${l.name}${l.actualSeconds != null ? ` — ${fmt(l.actualSeconds)}` : ''}</li>`).join('') +
+      '</ul>';
+  }
+  renderFixedLengthAdjustments(fixedCompletions || [], routineId);
+  renderRecurringDurationAdjustments(taskCompletions || []);
+  renderHabitDurationAdjustments(log);
+}
+
+// After a routine finishes, offer to update each completed fixed activity's
+// scheduled length in the routine definition itself — keep it as-is, snap it
+// to what it actually took this time, or split the difference. Selecting a
+// button applies immediately (and persists), so no separate "save" step.
+function renderFixedLengthAdjustments(fixedCompletions, routineId) {
+  const el = document.getElementById('wrapupLengthAdjust');
+  if (!fixedCompletions.length || routineId == null) { el.innerHTML = ''; return; }
+
+  el.innerHTML = `<p style="margin-top:1rem;"><em>Update scheduled lengths?</em></p>` +
+    fixedCompletions.map(seg => {
+      const originalMin = seg.originalDuration;
+      const actualMin = seg.actualSecondsSpent / 60;
+      const halfMin = (originalMin + actualMin) / 2;
+      return `<div class="segment-row">
+        <span style="min-width:140px;">${seg.name}</span>
+        <button class="lenChoice selected" onclick="chooseFixedLength(this, ${JSON.stringify(routineId)}, '${seg.templateId}', ${originalMin})">Keep ${Math.round(originalMin)} min</button>
+        <button class="lenChoice" onclick="chooseFixedLength(this, ${JSON.stringify(routineId)}, '${seg.templateId}', ${actualMin})">Use actual (${fmt(seg.actualSecondsSpent)})</button>
+        <button class="lenChoice" onclick="chooseFixedLength(this, ${JSON.stringify(routineId)}, '${seg.templateId}', ${halfMin})">Split (${Math.round(halfMin)} min)</button>
+      </div>`;
+    }).join('');
+}
+
+// Measured times become the task's new length as exact minutes, rounded to
+// the nearest whole minute (never below 1). Task lengths are arbitrary —
+// anything 5 minutes or under counts as a quick win — so there's no need to
+// snap to the 5 / 15 / 30 buttons.
+function roundMinutes(min) { return Math.max(1, Math.round(min)); }
+// Drop trailing zeros for display (7.5 -> 7.5, 15 -> 15).
+function fmtMin(min) { return +min.toFixed(1); }
+
+// Same idea as the fixed-activity adjustments, but for recurring tasks from
+// the task list: offer to keep each one's duration, set it to what it
+// actually took (nearest minute), or land halfway between.
+// "First step" stubs (Long tasks) are skipped — their 5 min isn't a real length.
+function renderRecurringDurationAdjustments(taskCompletions) {
+  const el = document.getElementById('wrapupRecurringAdjust');
+  const latestById = new Map();
+  taskCompletions.forEach(e => latestById.set(e.taskId, e));
+  const rows = [];
+  latestById.forEach(e => {
+    const t = getTaskById(e.taskId);
+    if (!t || t.urgencyType !== 'recurring' || t.originalName || t.duration === null) return;
+    const originalMin = t.duration;
+    const actualMin = e.actualSeconds / 60;
+    const actualSnap = roundMinutes(actualMin);
+    const halfSnap = roundMinutes((originalMin + actualMin) / 2);
+    rows.push(`<div class="segment-row">
+      <span style="min-width:140px;">${t.name} <span style="color:#888;">(took ${fmt(e.actualSeconds)})</span></span>
+      <button class="lenChoice selected" onclick="chooseRecurringDuration(this, ${t.id}, ${originalMin})">Keep ${fmtMin(originalMin)} min</button>
+      <button class="lenChoice" onclick="chooseRecurringDuration(this, ${t.id}, ${actualSnap})">Match: ${actualSnap} min</button>
+      <button class="lenChoice" onclick="chooseRecurringDuration(this, ${t.id}, ${halfSnap})">Split: ${halfSnap} min</button>
+    </div>`);
+  });
+  el.innerHTML = rows.length
+    ? `<p style="margin-top:1rem;"><em>Update recurring task lengths?</em></p>` + rows.join('')
+    : '';
+}
+
+function chooseRecurringDuration(btnEl, id, newDurationMinutes) {
+  const t = getTaskById(id);
+  if (!t) return;
+  t.duration = newDurationMinutes;
+  saveTasks();
+  const row = btnEl.parentElement;
+  row.querySelectorAll('.lenChoice').forEach(b => b.classList.remove('selected'));
+  btnEl.classList.add('selected');
+}
+
+function chooseFixedLength(btnEl, routineId, templateId, newDurationMinutes) {
+  const routine = routines.find(r => r.id === routineId);
+  if (!routine) return;
+  const tmplSeg = routine.segments.find(s => s.id === templateId);
+  if (!tmplSeg) return;
+  tmplSeg.duration = Math.max(0, Math.round(newDurationMinutes));
+  saveRoutines();
+  const row = btnEl.parentElement;
+  row.querySelectorAll('.lenChoice').forEach(b => b.classList.remove('selected'));
+  btnEl.classList.add('selected');
+}
+function closeWrapup() {
+  document.getElementById('wrapupPanel').style.display = 'none';
+  document.getElementById('setupPanel').style.display = 'block';
+  renderIdleSuggestion();
+}
+
+function activeSegment() { return session ? session.segments.find(s => s.status === 'active') : null; }
+
+// Completes an entire top-level segment (fixed / break / windDown / sortTasks,
+// or a taskTime block once it has no more planned tasks left in its budget).
+function completeTopLevelSegment(seg, logName) {
+  seg.status = 'completed';
+  seg.actualSecondsSpent = Math.round((Date.now() - seg.activatedAt) / 1000);
+  if (logName) session.completedLog.push({ name: logName, type: seg.type, actualSeconds: seg.actualSecondsSpent });
+
+  if (seg.type === 'break' || seg.type === 'windDown') session.momentum = 0;
+
+  const idx = session.segments.indexOf(seg);
+  const next = session.segments[idx + 1];
+  if (next) {
+    next.status = 'active';
+    next.activatedAt = Date.now();
+    next.taskStartedAt = Date.now();
+    next.completedTaskLog = next.completedTaskLog || [];
+    next.pinnedCurrentTaskId = null;
+    beginSegmentMomentum(next, seg);
+  }
+  recalc();
+  if (!next) { terminateSession(); return; }
+  renderSession();
+}
+
+// Fixed/break/windDown "Complete" button.
+function completeFixedSegment() {
+  const seg = activeSegment();
+  if (!seg) return;
+  completeTopLevelSegment(seg, segmentLabel(seg));
+}
+
+// Checking off the current task within a taskTime segment. Only that task
+// completes — the segment itself keeps running (and re-plans) unless nothing
+// more fits in its remaining budget.
+function completeCurrentTask() {
+  const seg = activeSegment();
+  if (!seg || seg.type !== 'taskTime') return;
+  const taskId = (seg.plannedTaskIds || [])[0];
+  if (!taskId) { completeTopLevelSegment(seg, null); return; }
+
+  const t = getTaskById(taskId);
+  const actualSec = Math.round((Date.now() - (seg.taskStartedAt || seg.activatedAt)) / 1000);
+  t.checked = true;
+  if (t.habitId) onHabitTaskChecked(t);
+  seg.pinnedCurrentTaskId = null; // moving on — let the next recalc establish a fresh pin
+  session.momentum = isQuickWin(t.duration) ? session.momentum + 1 : 0;
+  saveTasks();
+  renderTaskList(); // reflect the checkbox in the plain task list too
+  session.completedLog.push({ name: t.name, type: 'task', actualSeconds: actualSec, taskId: t.id, habitId: t.habitId || null });
+  seg.completedTaskLog = seg.completedTaskLog || [];
+  seg.completedTaskLog.push({ name: t.name, duration: t.duration, actualSeconds: actualSec });
+
+  recalc();
+  const stillHasWork = (seg.plannedTaskIds || []).length > 0;
+  if (stillHasWork) {
+    seg.taskStartedAt = Date.now();
+    renderSession();
+  } else {
+    completeTopLevelSegment(seg, null);
+  }
+}
+
+function pushForward() {
+  const seg = activeSegment();
+  if (!seg) return;
+
+  if (seg.type === 'taskTime') {
+    const currentTaskId = (seg.plannedTaskIds || [])[0];
+    if (!currentTaskId) return;
+    session.deprioritizedTaskIds = session.deprioritizedTaskIds || [];
+    if (!session.deprioritizedTaskIds.includes(currentTaskId)) session.deprioritizedTaskIds.push(currentTaskId);
+    seg.pinnedCurrentTaskId = null; // this task is no longer current
+    recalc();
+    renderSession();
+    return;
+  }
+
+  const idx = session.segments.indexOf(seg);
+  const next = session.segments[idx + 1];
+  if (!next) return;
+  session.segments[idx] = next;
+  session.segments[idx + 1] = seg;
+  session.segments[idx].status = 'active';
+  session.segments[idx].activatedAt = Date.now();
+  session.segments[idx].taskStartedAt = Date.now();
+  session.segments[idx + 1].status = 'pending';
+  beginSegmentMomentum(session.segments[idx], session.segments[idx - 1]);
+  recalc();
+  renderSession();
+}
+
+/* ============================================================
+   RENDERING
+   ============================================================ */
+let tickerInterval = null;
+function startTicker() { clearInterval(tickerInterval); tickerInterval = setInterval(renderSession, 1000); }
+
+function renderSession() {
+  if (!session) return;
+  renderProgressBar();
+  renderActiveSegmentPanel();
+  renderLowTimeWarning();
+}
+
+function renderLowTimeWarning() {
+  const el = document.getElementById('lowTimeWarning');
+  const minsLeft = (session.endTime - Date.now()) / 60000;
+  if (minsLeft <= LOW_TIME_GUARD_MINUTES) {
+    el.style.display = 'block';
+    el.textContent = '⚠️ Almost out of time — find a stopping point and finish up.';
+  } else {
+    el.style.display = 'none';
+  }
+}
+
+function segmentLabel(s) {
+  if (s.type === 'fixed') return s.name;
+  if (s.type === 'break') return s.name || 'Break';
+  if (s.type === 'windDown') return 'Wind Down';
+  if (s.type === 'sortTasks') return 'Sort Tasks';
+  if (s.type === 'taskTime') return 'Task Time';
+  return s.type;
+}
+
+function renderProgressBar() {
+  const el = document.getElementById('progressBar');
+  el.innerHTML = '';
+  const activeSeg = activeSegment();
+  const elapsedMinActive = activeSeg ? getElapsedMinutes(activeSeg) : 0;
+
+  const totalForWidths = session.segments.reduce((sum, s) => {
+    if (s.status === 'completed') return sum + (s.actualSecondsSpent / 60);
+    if (s.status === 'active') return sum + Math.max(s.currentDuration, elapsedMinActive);
+    return sum + s.currentDuration;
+  }, 0) || 1;
+
+  session.segments.forEach(s => {
+    let widthMin;
+    if (s.status === 'completed') widthMin = s.actualSecondsSpent / 60;
+    else if (s.status === 'active') widthMin = Math.max(s.currentDuration, elapsedMinActive);
+    else widthMin = s.currentDuration;
+    const pct = Math.max(2, (widthMin / totalForWidths) * 100);
+
+    const div = document.createElement('div');
+    div.className = `pbSeg ${s.status} ${s.type}`;
+    div.style.width = pct + '%';
+    div.title = segmentLabel(s) + ` (~${Math.round(s.originalDuration)} min planned)`;
+
+    if (s.type === 'taskTime') {
+      const subItems = [];
+      (s.completedTaskLog || []).forEach(c => subItems.push({ label: `✓ ${c.name} (${fmt(c.actualSeconds)})`, minutes: Math.max(c.actualSeconds / 60, 0.5), cls: 'completedSub' }));
+      let firstPlannedSeen = false;
+      (s.fullPlannedTaskIds || []).forEach(id => {
+        const t = getTaskById(id);
+        const fits = (s.plannedTaskIds || []).includes(id);
+        let cls, fillPct;
+        if (!fits) cls = 'greyedSub';
+        else if (s.status === 'active' && !firstPlannedSeen) {
+          cls = 'currentSub';
+          firstPlannedSeen = true;
+          const taskElapsedSec = (Date.now() - (s.taskStartedAt || s.activatedAt)) / 1000;
+          const taskPlannedSec = (t ? t.duration : 5) * 60;
+          fillPct = taskPlannedSec > 0 ? Math.min(100, (taskElapsedSec / taskPlannedSec) * 100) : 100;
+        } else cls = 'plannedSub';
+        subItems.push({ label: `${t ? t.name : '?'} (~${t ? fmtMin(t.duration) : '?'} min)`, minutes: t ? t.duration : 1, cls, fillPct });
+      });
+      const subTotal = subItems.reduce((a, b) => a + b.minutes, 0) || 1;
+      div.innerHTML = subItems.map(si => {
+        const w = (si.minutes / subTotal * 100);
+        if (si.cls === 'currentSub') {
+          return `<div class="pbSubSeg currentSub" style="width:${w}%;" title="${si.label}"><div class="pbFill" style="width:${si.fillPct}%"></div></div>`;
+        }
+        return `<div class="pbSubSeg ${si.cls}" style="width:${w}%" title="${si.label}"></div>`;
+      }).join('');
+    } else {
+      let fillPct = 0;
+      if (s.status === 'completed') fillPct = 100;
+      else if (s.status === 'active') fillPct = widthMin > 0 ? Math.min(100, (elapsedMinActive / widthMin) * 100) : 100;
+      div.innerHTML = `<div class="pbFill" style="width:${fillPct}%"></div><span class="pbLabel">${segmentLabel(s)}</span>`;
+    }
+    el.appendChild(div);
+  });
+
+  requestAnimationFrame(trimBarLabels);
+}
+
+function trimBarLabels() {
+  document.querySelectorAll('.pbSeg > .pbLabel').forEach(labelEl => {
+    const container = labelEl.parentElement;
+    labelEl.style.visibility = (labelEl.scrollWidth > container.clientWidth - 4) ? 'hidden' : 'visible';
+  });
+}
+
+function renderActiveSegmentPanel() {
+  const el = document.getElementById('activeSegment');
+  const seg = activeSegment();
+  if (!seg) { el.innerHTML = ''; return; }
+
+  if (seg.type === 'fixed' || seg.type === 'break' || seg.type === 'windDown') {
+    const elapsedSec = Math.floor(getElapsedMinutes(seg) * 60);
+    const plannedSec = seg.currentDuration * 60;
+    const countdownText = elapsedSec < plannedSec ? `⏳ ${fmt(plannedSec - elapsedSec)} left` : `⏱️ ${fmt(elapsedSec)} spent`;
+    el.innerHTML = `<h3>${seg.type === 'fixed' ? '🕰️' : '☕'} ${segmentLabel(seg)}</h3>
+      <div id="countdown">${countdownText}</div>
+      <button onclick="completeFixedSegment()">Complete</button>`;
+    return;
+  }
+
+  if (seg.type === 'sortTasks') {
+    const next = nextCategorizationTarget();
+    if (!next) {
+      el.innerHTML = `<h3>⭐ Sort Tasks</h3><p>Nothing to sort right now — add tasks above, or mark this done.</p>
+        <button onclick="completeTopLevelSegment(activeSegment(), 'Sort Tasks')">Done Sorting</button>`;
+      return;
+    }
+    el.innerHTML = categorizationPromptHTML(next);
+    return;
+  }
+
+  if (seg.type === 'taskTime') {
+    const list = seg.plannedTaskIds || [];
+    const current = list.length ? getTaskById(list[0]) : null;
+    const readyQuickWin = current && isQuickWin(current.duration) && session.momentum < 3;
+    const nextCat = nextCategorizationTarget();
+    if (nextCat && !readyQuickWin) { el.innerHTML = categorizationPromptHTML(nextCat); return; }
+
+    if (list.length === 0) {
+      el.innerHTML = `<h3>🔥 Task Time</h3><p>Nothing planned that fits right now.</p>
+        <button onclick="completeTopLevelSegment(activeSegment(), null)">Skip to Next Segment</button>`;
+      return;
+    }
+    const elapsedSec = Math.floor((Date.now() - (seg.taskStartedAt || seg.activatedAt)) / 1000);
+    const plannedSec = (current ? current.duration : 5) * 60;
+    const countdownText = elapsedSec < plannedSec ? `⏳ ${fmt(plannedSec - elapsedSec)} left` : `⏱️ ${fmt(elapsedSec)} spent`;
+    const doneItems = (seg.completedTaskLog || []).map(c => `<div class="taskDone">${c.name}</div>`).join('');
+    const upcomingItems = (seg.fullPlannedTaskIds || []).map(id => {
+      const t = getTaskById(id);
+      const fits = list.includes(id);
+      return `<div class="${fits ? '' : 'taskPostponed'}">${t ? t.name : '?'}</div>`;
+    }).join('');
+    el.innerHTML = `<h3>🔥 Task Time</h3>
+      <p><input type="checkbox" onchange="completeCurrentTask()"> <strong>${current ? current.name : '?'}</strong></p>
+      <div id="countdown">${countdownText}</div>
+      <div class="plannedTaskList"><em>Planned for this block:</em>${doneItems}${upcomingItems}</div>`;
+    return;
+  }
+}
+
+function fmt(totalSeconds) {
+  totalSeconds = Math.max(0, Math.round(totalSeconds));
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m} min ${s.toString().padStart(2, '0')} sec`;
+}
+
+/* ============================================================
+   HABITS (v18.1 step 2): storage, editor, today's checkboxes, status colors,
+   export/import, urgency / importance scoring, and linked tasks that put showing
+   habits into the task list, idle suggestions and routines. Statistics, migration
+   of old recurring tasks and wrap-up duration adjustments come in later steps.
+   ============================================================ */
+const HABIT_EXPORT_PREFIX = 'HABITS_EXPORT_V1:';
+const HABIT_COLORS = { a: '#5fbf72', n: '#e6c04a', i: '#8f6b5f', paused: '#777777' };
+const HABIT_KEEP_DAYS = 366; // completions older than this are dropped, except the newest one
+
+// Day counter: one tick per New Day press (no calendar dates anywhere).
+let dayCounter = parseInt(localStorage.getItem('dayCounter')) || 0;
+function saveDayCounter() { localStorage.setItem('dayCounter', dayCounter); }
+
+function habitUid() { return 'c_' + Math.random().toString(36).slice(2, 9); }
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function loadHabits() {
+  let loaded;
+  try { loaded = JSON.parse(localStorage.getItem('habits')) || []; } catch (e) { loaded = []; }
+  return loaded.map(h => ({
+    ...h,
+    X: h.X >= 1 ? h.X : 1,
+    Y: h.Y >= 1 ? h.Y : 1,
+    Z: h.Z >= 0 ? h.Z : 1,
+    paused: !!h.paused,
+    startDay: typeof h.startDay === 'number' ? h.startDay : dayCounter,
+    completions: Array.isArray(h.completions) ? h.completions : []
+  }));
+}
+function saveHabits() { localStorage.setItem('habits', JSON.stringify(habits)); }
+let habits = loadHabits();
+let habitIdCounter = habits.length ? Math.max(...habits.map(h => h.id)) : 0;
+function getHabit(id) { return habits.find(h => h.id === id); }
+
+/* ---------- frequency text and validation ---------- */
+function habitFreqText(X, Y, Z) {
+  let t = X === 1
+    ? (Y === 1 ? 'once a day' : `once every ${Y} days`)
+    : (Y === 1 ? `${X} times a day` : `${X} times in ${Y} days`);
+  if (X > 1 && Z > 0) t += `, at least ${Z} ${Z === 1 ? 'day' : 'days'} apart`;
+  return t;
+}
+// Returns '' when X / Y / Z is a workable combination, otherwise a message.
+function checkHabitFrequency(X, Y, Z) {
+  if (!(X >= 1) || !(Y >= 1) || !(Z >= 0)) return 'X and Y must be whole numbers of 1 or more, and Z of 0 or more.';
+  if (X > Y && Z !== 0) return 'Z has to be 0 when X is more than Y, because only then can it be done more than once a day.';
+  if (Z >= 1 && X > 1 && (X - 1) * Z > Y - 1) {
+    return `Doesn't fit: ${X - 1} gaps of ${Z} days need more than ${Y} days. The largest Z that fits is ${Math.floor((Y - 1) / (X - 1))}.`;
+  }
+  return '';
+}
+
+/* ---------- status model ----------
+   Window = the Y days ending today. Deadline D = most recent completion + Y
+   (a brand-new habit gets a full window of grace: startDay + Y). A miss lasts
+   m = max(1, Y / X) days; 0 misses = active, 1 = needs attention, 2+ = inactive.
+   Status is always computed from the completion history, never stored, so
+   checking or unchecking a box updates it instantly and can be undone. */
+function habitState(h) {
+  const today = dayCounter;
+  const count = h.completions.filter(c => c.day > today - h.Y && c.day <= today).length;
+  const n = Math.max(0, h.X - count);
+  const lastDay = h.completions.length ? Math.max(...h.completions.map(c => c.day)) : null;
+  const D = (lastDay !== null ? lastDay : h.startDay) + h.Y;
+  const m = Math.max(1, h.Y / h.X);
+  const lateness = Math.max(0, today - D);
+  const misses = Math.floor(lateness / m + FLOAT_EPS);
+  const status = misses === 0 ? 'a' : (misses === 1 ? 'n' : 'i');
+  const cooldownOk = h.Z === 0 || lastDay === null || today >= lastDay + h.Z;
+  const showing = !h.paused && n > 0 && cooldownOk;
+  const doneToday = h.completions.filter(c => c.day === today).length;
+  const availableToday = showing ? (h.Z === 0 ? n : 1) : 0;
+  return { count, n, lastDay, D, m, lateness, misses, status, showing, doneToday, availableToday, totalToday: doneToday + availableToday };
+}
+
+/* ---------- urgency and importance (feed the normal task score) ----------
+   The existing pool code scores every task as urgency + importance x 15.
+   Active:          20 + 60 x clamp(1 - slack / Y, 0, 1)            (reaches 80 at slack <= 0)
+   Needs attention: 80 + 20 x clamp((lateness - m + 1) / m, 0, 1)   (reaches 100 the last day before inactive)
+   Inactive:        20 (the floor), and the habit still shows.
+   Importance steps down by 1 / X for each completion already in the window. */
+const HABIT_URGENCY_FLOOR = 20;
+const HABIT_URGENCY_ANCHOR = 80;
+function clamp01(x) { return Math.min(1, Math.max(0, x)); }
+function habitUrgency(h, s) {
+  if (s.status === 'i') return HABIT_URGENCY_FLOOR;
+  if (s.status === 'n') return HABIT_URGENCY_ANCHOR + (URGENCY_MAX - HABIT_URGENCY_ANCHOR) * clamp01((s.lateness - s.m + 1) / s.m);
+  const slack = s.D - (s.n - 1) * h.Z - dayCounter;
+  return HABIT_URGENCY_FLOOR + (HABIT_URGENCY_ANCHOR - HABIT_URGENCY_FLOOR) * clamp01(1 - slack / h.Y);
+}
+function habitImportanceValue(h, s) {
+  const base = (IMPORTANCE_CONFIG[h.importanceType] || IMPORTANCE_CONFIG.life).value;
+  return base - Math.min(s.count, h.X - 1) / h.X;
+}
+
+/* ---------- completions ---------- */
+function pruneHabit(h) {
+  if (!h.completions.length) return;
+  const newest = Math.max(...h.completions.map(c => c.day));
+  h.completions = h.completions.filter(c => c.day > dayCounter - HABIT_KEEP_DAYS || c.day === newest);
+}
+function addHabitCompletion(h) {
+  const c = { id: habitUid(), day: dayCounter };
+  h.completions.push(c);
+  pruneHabit(h);
+  return c.id;
+}
+// Removes the completion with the given id, or (no id) the most recent one logged
+// today. Returns the removed completion's id, or null if there was nothing to remove.
+function removeHabitCompletion(h, completionId) {
+  let idx = -1;
+  if (completionId) {
+    idx = h.completions.findIndex(c => c.id === completionId);
+  } else {
+    for (let i = h.completions.length - 1; i >= 0; i--) {
+      if (h.completions[i].day === dayCounter) { idx = i; break; }
+    }
+  }
+  if (idx < 0) return null;
+  return h.completions.splice(idx, 1)[0].id;
+}
+
+/* ---------- linked tasks ----------
+   A showing habit has exactly one unchecked task in the task list carrying its
+   habitId (urgencyType 'habit'). Its urgency and importance are recomputed here,
+   its duration comes from the habit, so it never triggers a categorization prompt.
+   Checked linked tasks stay until Delete Checked / New Day, like any task. */
+function syncHabitTasks() {
+  const habitIds = new Set(habits.map(h => h.id));
+  tasks = tasks.filter(t => !t.habitId || habitIds.has(t.habitId)); // habit deleted: its tasks go too
+  habits.forEach(h => {
+    const s = habitState(h);
+    if (!s.showing) {
+      tasks = tasks.filter(t => !(t.habitId === h.id && !t.checked));
+      return;
+    }
+    const linked = tasks.filter(t => t.habitId === h.id && !t.checked);
+    if (linked.length > 1) {
+      const extras = new Set(linked.slice(1));
+      tasks = tasks.filter(t => !extras.has(t));
+    }
+    const fields = {
+      name: h.name, duration: h.duration,
+      urgencyType: 'habit', urgencyValue: habitUrgency(h, s),
+      importanceType: h.importanceType, importanceValue: habitImportanceValue(h, s)
+    };
+    if (linked.length) {
+      Object.assign(linked[0], fields);
+    } else {
+      taskId++;
+      tasks.push({ id: taskId, originalName: null, checked: false, baseUrgencyValue: null, habitId: h.id, completionId: null, ...fields });
+    }
+  });
+  saveTasks();
+}
+
+// A linked task was checked off (task list, idle suggestion or routine task time):
+// log the completion against the habit and remember which completion it was.
+function onHabitTaskChecked(t) {
+  const h = getHabit(t.habitId);
+  if (!h) return;
+  t.completionId = addHabitCompletion(h);
+  saveHabits();
+  syncHabitTasks();
+  renderHabits();
+}
+// Unchecking removes exactly that completion.
+function onHabitTaskUnchecked(t) {
+  const h = getHabit(t.habitId);
+  if (!h) return;
+  if (t.completionId) removeHabitCompletion(h, t.completionId);
+  t.completionId = null;
+  saveHabits();
+  syncHabitTasks();
+  renderHabits();
+}
+
+// Everything that depends on habit state refreshes together.
+function afterHabitChange() {
+  syncHabitTasks();
+  renderHabits();
+  renderTaskList();
+  if (session) { recalc(); renderSession(); } else renderIdleSuggestion();
+}
+
+// Checkbox in the habits box. Checking checks off the showing linked task if there
+// is one (so no duplicate appears); unchecking undoes the latest completion from
+// today and drops the checked linked task that belonged to it.
+function habitBoxToggled(id, checked) {
+  const h = getHabit(id);
+  if (!h) return;
+  if (checked) {
+    const linked = tasks.find(t => t.habitId === id && !t.checked);
+    const completionId = addHabitCompletion(h);
+    if (linked) { linked.checked = true; linked.completionId = completionId; }
+  } else {
+    const removedId = removeHabitCompletion(h);
+    if (removedId) tasks = tasks.filter(t => !(t.habitId === id && t.completionId === removedId));
+  }
+  saveHabits();
+  afterHabitChange();
+}
+
+/* New habits (typed in, or converted from recurring tasks) go in just above the
+   trailing block of inactive and paused habits, i.e. right after the last active or
+   needs-attention habit, or at the end of the list if there is no such block. */
+function insertNewHabit(h) {
+  let i = habits.length;
+  while (i > 0 && (habits[i - 1].paused || habitState(habits[i - 1]).status === 'i')) i--;
+  habits.splice(i, 0, h);
+}
+
+/* ---------- list order ----------
+   On New Day only: paused habits drop to the bottom, inactive habits sit just above
+   them, and everything else (active and needs attention) keeps its current order.
+   Never called mid-day, so completing, pausing or editing a habit never makes it
+   jump around the list until the next New Day. */
+function reorderHabitsOnNewDay() {
+  const rank = h => h.paused ? 2 : (habitState(h).status === 'i' ? 1 : 0);
+  habits = habits
+    .map((h, i) => ({ h, i, r: rank(h) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map(x => x.h);
+  saveHabits();
+}
+
+/* ---------- rendering ---------- */
+let editingHabit = null;        // a habit id, 'new', or null
+let editDraft = null;           // unsaved editor values, kept across re-renders
+let pendingHabitDeleteId = null;
+let pendingHabitImport = null;
+
+function renderHabits(skipCapture) {
+  if (!skipCapture) captureHabitEditor();
+  const states = habits.map(h => habitState(h));
+  const maxBoxes = habits.reduce((m, h, i) => h.paused ? m : Math.max(m, states[i].totalToday), 0);
+  let html = editingHabit === 'new' ? habitEditorHTML(null) : '';
+  habits.forEach((h, i) => {
+    const s = states[i];
+    const color = h.paused ? HABIT_COLORS.paused : HABIT_COLORS[s.status];
+    let boxes = '';
+    if (!h.paused) {
+      for (let b = 0; b < s.totalToday; b++) {
+        boxes += `<input type="checkbox" ${b < s.doneToday ? 'checked' : ''} onchange="habitBoxToggled(${h.id}, this.checked)" aria-label="Log ${escapeHtml(h.name)}">`;
+      }
+    }
+    html += `<div class="habitRow" style="border-left-color:${color}">`
+      + `<div class="habitBoxes" style="min-width:${maxBoxes * 19}px">${boxes}</div>`
+      + `<span class="habitName${h.paused ? ' paused' : ''}">${escapeHtml(h.name)}</span>`
+      + `<button onclick="openHabitEditor(${h.id})">Edit</button></div>`;
+    if (editingHabit === h.id) html += habitEditorHTML(h);
+  });
+  if (!html) html = '<div class="habitMuted">No habits yet.</div>';
+  document.getElementById('habitList').innerHTML = html;
+  if (editingHabit !== null) habitEditorLive();
+  updateHabitStats();
+}
+
+function captureHabitEditor() {
+  const nameEl = document.getElementById('heName');
+  if (editingHabit === null || !nameEl) return;
+  editDraft = {
+    name: nameEl.value,
+    dur: document.getElementById('heDur').value,
+    imp: document.getElementById('heImp').value,
+    X: document.getElementById('heX').value,
+    Y: document.getElementById('heY').value,
+    Z: document.getElementById('heZ').value
+  };
+}
+
+function habitEditorHTML(h) {
+  const isNew = h === null;
+  const d = editDraft || (isNew
+    ? { name: '', dur: '15', imp: 'life', X: '1', Y: '1', Z: '1' }
+    : { name: h.name, dur: String(h.duration), imp: h.importanceType, X: String(h.X), Y: String(h.Y), Z: String(h.Z) });
+  const impOpts = Object.keys(IMPORTANCE_CONFIG)
+    .map(k => `<option value="${k}"${d.imp === k ? ' selected' : ''}>${IMPORTANCE_CONFIG[k].label}</option>`).join('');
+  const extra = isNew ? '' : `<span style="margin-left:auto;">`
+    + `<button onclick="toggleHabitPaused(${h.id})">${h.paused ? 'Resume' : 'Pause'}</button>`
+    + `<button onclick="deleteHabit(${h.id})">${pendingHabitDeleteId === h.id ? 'Confirm delete?' : 'Delete'}</button></span>`;
+  return `<div class="habitEditor${isNew ? ' newHabit' : ''}">
+    <div class="fieldRow">
+      <label>Name<input id="heName" type="text" style="width:170px;" value="${escapeHtml(d.name)}"></label>
+      <label>Minutes<input id="heDur" type="number" min="1" style="width:64px;" value="${escapeHtml(d.dur)}"></label>
+      <label>Importance<select id="heImp">${impOpts}</select></label>
+      <label>X (times)<input id="heX" type="number" min="1" style="width:60px;" value="${escapeHtml(d.X)}" oninput="habitEditorLive()"></label>
+      <label>Y (days)<input id="heY" type="number" min="1" style="width:60px;" value="${escapeHtml(d.Y)}" oninput="habitEditorLive()"></label>
+      <label>Z (days apart)<input id="heZ" type="number" min="0" style="width:60px;" value="${escapeHtml(d.Z)}" oninput="habitEditorLive()"></label>
+    </div>
+    <p class="habitHint" id="heSum"></p>
+    <p class="habitErr" id="heErr"></p>
+    <div style="display:flex; flex-wrap:wrap; align-items:center;">
+      <button onclick="saveHabitEditor()">Save</button>
+      <button onclick="cancelHabitEditor()">Cancel</button>${extra}
+    </div>
+  </div>`;
+}
+
+function readHabitFrequency() {
+  return {
+    X: parseInt(document.getElementById('heX').value),
+    Y: parseInt(document.getElementById('heY').value),
+    Z: parseInt(document.getElementById('heZ').value)
+  };
+}
+function habitEditorLive() {
+  if (!document.getElementById('heX')) return;
+  const v = readHabitFrequency();
+  const problem = checkHabitFrequency(v.X, v.Y, v.Z);
+  document.getElementById('heErr').textContent = problem;
+  document.getElementById('heSum').textContent = problem ? '' : `Means: ${habitFreqText(v.X, v.Y, v.Z)}.`;
+}
+
+function openHabitEditor(id) {
+  editingHabit = (editingHabit === id) ? null : id;
+  editDraft = null;
+  pendingHabitDeleteId = null;
+  renderHabits(true);
+}
+function cancelHabitEditor() {
+  editingHabit = null;
+  editDraft = null;
+  pendingHabitDeleteId = null;
+  renderHabits(true);
+}
+function saveHabitEditor() {
+  const err = document.getElementById('heErr');
+  const name = document.getElementById('heName').value.trim();
+  const duration = parseFloat(document.getElementById('heDur').value);
+  const imp = document.getElementById('heImp').value;
+  const v = readHabitFrequency();
+  if (!name) { err.textContent = 'Enter a name.'; return; }
+  if (!(duration >= 1)) { err.textContent = 'Duration must be at least 1 minute.'; return; }
+  const problem = checkHabitFrequency(v.X, v.Y, v.Z);
+  if (problem) { err.textContent = problem; return; }
+
+  const fields = { name, duration, importanceType: imp, importanceValue: IMPORTANCE_CONFIG[imp].value, X: v.X, Y: v.Y, Z: v.Z };
+  if (editingHabit === 'new') {
+    insertNewHabit({ id: ++habitIdCounter, ...fields, paused: false, startDay: dayCounter, completions: [] });
+  } else {
+    Object.assign(getHabit(editingHabit), fields);
+  }
+  editingHabit = null;
+  editDraft = null;
+  pendingHabitDeleteId = null;
+  saveHabits();
+  afterHabitChange();
+}
+function toggleHabitPaused(id) {
+  const h = getHabit(id);
+  if (!h) return;
+  h.paused = !h.paused;
+  saveHabits();
+  afterHabitChange();
+}
+function deleteHabit(id) {
+  if (pendingHabitDeleteId !== id) {
+    pendingHabitDeleteId = id;
+    renderHabits();
+    setTimeout(() => { if (pendingHabitDeleteId === id) { pendingHabitDeleteId = null; renderHabits(); } }, 4000);
+    return;
+  }
+  habits = habits.filter(h => h.id !== id);
+  pendingHabitDeleteId = null;
+  editingHabit = null;
+  editDraft = null;
+  saveHabits();
+  afterHabitChange();
+}
+
+/* ---------- export / import ---------- */
+function copyHabitExport(text, okMessage) {
+  const fallback = document.getElementById('exportFallback');
+  const showFallback = () => {
+    fallback.value = text; fallback.style.display = 'block'; fallback.select();
+    showStatus('Clipboard unavailable — text shown below, select and copy manually.');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => { showStatus(okMessage); fallback.style.display = 'none'; }).catch(showFallback);
+  } else {
+    showFallback();
+  }
+}
+// Dates travel as "days ago" so they rebase onto the importing copy's day counter,
+// since two copies' counters drift independently.
+function exportHabits() {
+  const data = habits.map(h => ({
+    name: h.name, duration: h.duration, importanceType: h.importanceType,
+    X: h.X, Y: h.Y, Z: h.Z, paused: h.paused,
+    startDaysAgo: dayCounter - h.startDay,
+    completionsDaysAgo: h.completions.map(c => dayCounter - c.day)
+  }));
+  copyHabitExport(HABIT_EXPORT_PREFIX + JSON.stringify(data), `Copied ${data.length} habit(s) to clipboard.`);
+}
+
+function normalizeImportedHabit(e) {
+  if (!e || typeof e.name !== 'string' || !e.name.trim()) return null;
+  const X = parseInt(e.X), Y = parseInt(e.Y);
+  const Z = e.Z === undefined ? 1 : parseInt(e.Z);
+  if (checkHabitFrequency(X, Y, Z)) return null;
+  const importanceType = IMPORTANCE_CONFIG[e.importanceType] ? e.importanceType : 'life';
+  const ago = v => { const n = parseInt(v); return n >= 0 ? n : 0; };
+  return {
+    name: e.name.trim(),
+    duration: parseFloat(e.duration) >= 1 ? parseFloat(e.duration) : 15,
+    importanceType, importanceValue: IMPORTANCE_CONFIG[importanceType].value,
+    X, Y, Z, paused: !!e.paused,
+    startDay: dayCounter - ago(e.startDaysAgo),
+    completions: (Array.isArray(e.completionsDaysAgo) ? e.completionsDaysAgo : []).map(v => ({ id: habitUid(), day: dayCounter - ago(v) }))
+  };
+}
+
+// Pasting an export into Add Task lands here. Importing replaces the whole habit
+// list, so it asks first with an inline prompt (no confirm() dialog).
+function importHabitsPrompt(raw) {
+  let parsed;
+  try { parsed = JSON.parse(raw.slice(HABIT_EXPORT_PREFIX.length)); } catch (e) { parsed = null; }
+  if (!Array.isArray(parsed)) { showStatus('Could not import habits — the pasted text was not recognized.'); return; }
+  const good = parsed.map(normalizeImportedHabit).filter(Boolean);
+  if (!good.length) { showStatus('No valid habits found in that import.'); return; }
+  pendingHabitImport = { habits: good, skipped: parsed.length - good.length };
+  renderHabitImportPrompt();
+}
+function renderHabitImportPrompt() {
+  const el = document.getElementById('habitImportPrompt');
+  if (!pendingHabitImport) { el.innerHTML = ''; return; }
+  const p = pendingHabitImport;
+  el.innerHTML = `<div class="habitPrompt">Replace the ${habits.length} current habit(s) with the ${p.habits.length} imported habit(s)?`
+    + (p.skipped ? ` ${p.skipped} invalid entr${p.skipped === 1 ? 'y was' : 'ies were'} skipped.` : '')
+    + ` <button onclick="confirmHabitImport()">Replace</button><button onclick="cancelHabitImport()">Cancel</button></div>`;
+}
+function confirmHabitImport() {
+  if (!pendingHabitImport) return;
+  const imported = pendingHabitImport.habits;
+  imported.forEach(h => { h.id = ++habitIdCounter; pruneHabit(h); });
+  habits = imported;
+  tasks = tasks.filter(t => !t.habitId); // linked tasks are rebuilt from the imported habits
+  pendingHabitImport = null;
+  editingHabit = null;
+  editDraft = null;
+  pendingHabitDeleteId = null;
+  saveHabits();
+  renderHabitImportPrompt();
+  afterHabitChange();
+  showStatus(`Imported ${imported.length} habit(s).`);
+}
+function cancelHabitImport() {
+  pendingHabitImport = null;
+  renderHabitImportPrompt();
+}
+
+/* ============================================================
+   STATISTICS (v18.2 step 3)
+   - Task list: estimated total time to finish it (same estimate as the main
+     tracker: unchecked task durations plus 30 s per unanswered question).
+   - Habits: average daily time to keep the current active / needs-attention
+     habits going (one completion per Y days each, the bare minimum that keeps a
+     habit active), and to do every non-paused habit at max frequency (X per Y days).
+   ============================================================ */
+function formatDuration(totalMinutes) {
+  const m = Math.round(totalMinutes);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+function estimateTaskListMinutes() {
+  let minutes = 0, sortingSeconds = 0;
+  tasks.forEach(t => {
+    if (t.checked) return;
+    if (t.duration !== null && t.duration !== undefined) minutes += t.duration;
+    else sortingSeconds += SORT_SECONDS_PER_QUESTION;
+    if (t.urgencyType === null || t.urgencyType === undefined) sortingSeconds += SORT_SECONDS_PER_QUESTION;
+    if (t.importanceType === null || t.importanceType === undefined) sortingSeconds += SORT_SECONDS_PER_QUESTION;
+  });
+  return minutes + sortingSeconds / 60;
+}
+function updateTaskEstimate() {
+  const el = document.getElementById('taskEstimate');
+  if (el) el.textContent = `Estimated time to finish the task list: ${formatDuration(estimateTaskListMinutes())}`;
+}
+
+function habitDailyStats() {
+  let maintain = 0, max = 0;
+  habits.forEach(h => {
+    if (h.paused) return;
+    max += h.duration * h.X / h.Y;
+    if (habitState(h).status !== 'i') maintain += h.duration / h.Y;
+  });
+  return { maintain, max };
+}
+function updateHabitStats() {
+  const box = document.getElementById('habitStats');
+  if (!box) return;
+  if (!habits.length) { box.style.display = 'none'; return; }
+  const s = habitDailyStats();
+  box.style.display = 'block';
+  document.getElementById('habitStatMaintain').textContent = `Daily time to maintain active and needs-attention habits: ${formatDuration(s.maintain)}`;
+  document.getElementById('habitStatMax').textContent = `Daily time for all habits at max frequency: ${formatDuration(s.max)}`;
+}
+
+/* ============================================================
+   MIGRATION (v18.3 step 4): old recurring tasks -> habits
+   Offered inline whenever recurring tasks exist in the task list (older saves, or
+   an import from the main tracker, which still has the Recurring urgency type).
+   Frequency is guessed from importance: must-do = daily, the two middle levels =
+   weekly, no-big-deal = monthly. Edit the result in the habits box afterwards.
+   Recurring tasks that are left alone keep their old New Day behaviour.
+   ============================================================ */
+const MIGRATION_FREQUENCY = {
+  must:   { X: 1, Y: 1,  Z: 1 },
+  life:   { X: 1, Y: 7,  Z: 1 },
+  others: { X: 1, Y: 7,  Z: 1 },
+  none:   { X: 1, Y: 30, Z: 1 }
+};
+const MIGRATION_DEFAULT_IMPORTANCE = 'life'; // for a recurring task that was never given an importance
+const MIGRATION_DEFAULT_MINUTES = 15;        // for one that was never given a duration
+const MIGRATION_LONG_MINUTES = 60;           // "Long (1 hr+)" tasks, whose own 5 min is only a first-step stub
+let migrationDismissed = false;
+
+function recurringTasksToMigrate() { return tasks.filter(t => t.urgencyType === 'recurring'); }
+function findHabitByName(name) {
+  const key = name.trim().toLowerCase();
+  return habits.find(h => h.name.trim().toLowerCase() === key);
+}
+function habitFromRecurringTask(t) {
+  const importanceType = IMPORTANCE_CONFIG[t.importanceType] ? t.importanceType : MIGRATION_DEFAULT_IMPORTANCE;
+  const f = MIGRATION_FREQUENCY[importanceType];
+  const duration = t.originalName ? MIGRATION_LONG_MINUTES : (t.duration >= 1 ? t.duration : MIGRATION_DEFAULT_MINUTES);
+  return {
+    name: (t.originalName || t.name).trim(),
+    duration, importanceType, importanceValue: IMPORTANCE_CONFIG[importanceType].value,
+    X: f.X, Y: f.Y, Z: f.Z, paused: false,
+    startDay: dayCounter,                                           // a full window of grace
+    completions: t.checked ? [{ id: habitUid(), day: dayCounter }] : [] // already done today: count it
+  };
+}
+
+function renderHabitMigrationPrompt() {
+  const el = document.getElementById('habitMigrationPrompt');
+  if (!el) return;
+  const list = recurringTasksToMigrate();
+  if (!list.length || migrationDismissed) { el.innerHTML = ''; return; }
+  const rows = list.map(t => {
+    const h = habitFromRecurringTask(t);
+    const detail = findHabitByName(h.name)
+      ? 'already a habit, so the task will just be removed'
+      : `${habitFreqText(h.X, h.Y, h.Z)}, ${h.duration} min`;
+    return `<div class="habitMuted">${escapeHtml(h.name)}: ${detail}</div>`;
+  }).join('');
+  el.innerHTML = `<div class="habitPrompt">${list.length} recurring task${list.length === 1 ? '' : 's'} can become habit${list.length === 1 ? '' : 's'}. `
+    + `Frequencies are guessed from importance (must-do daily, the two middle levels weekly, no-big-deal monthly); adjust them in the habits box afterwards.`
+    + `<div style="margin:6px 0;">${rows}</div>`
+    + `<button onclick="convertRecurringTasks()">Convert</button><button onclick="dismissMigrationPrompt()">Not now</button></div>`;
+}
+function dismissMigrationPrompt() {
+  migrationDismissed = true;
+  renderHabitMigrationPrompt();
+}
+function convertRecurringTasks() {
+  let converted = 0, merged = 0;
+  recurringTasksToMigrate().forEach(t => {
+    const h = habitFromRecurringTask(t);
+    if (findHabitByName(h.name)) { merged++; return; }
+    h.id = ++habitIdCounter;
+    insertNewHabit(h);
+    converted++;
+  });
+  tasks = tasks.filter(t => t.urgencyType !== 'recurring');
+  saveHabits();
+  afterHabitChange();
+  showStatus(`Converted ${converted} recurring task(s) into habits`
+    + (merged ? `; ${merged} matched an existing habit and was just removed` : '')
+    + '. Review them in the habits box.');
+}
+
+/* ============================================================
+   WRAP-UP DURATION ADJUSTMENTS FOR HABITS (v18.4 step 5)
+   After a routine, every habit completed with a measured time inside the session
+   offers Keep / Match / Split for its duration, like recurring tasks do. A habit done
+   several times in one session uses the average of its measured times. Completions
+   with no timer (idle one-offs, the task list checkbox, the habits box) offer nothing.
+   ============================================================ */
+function renderHabitDurationAdjustments(log) {
+  const el = document.getElementById('wrapupHabitAdjust');
+  if (!el) return;
+  const byHabit = new Map();
+  (log || []).forEach(e => {
+    if (!e.habitId || e.actualSeconds === null || e.actualSeconds === undefined) return;
+    if (!byHabit.has(e.habitId)) byHabit.set(e.habitId, []);
+    byHabit.get(e.habitId).push(e.actualSeconds);
+  });
+  const rows = [];
+  byHabit.forEach((secs, habitId) => {
+    const h = getHabit(habitId);
+    if (!h) return;
+    const avgSec = secs.reduce((a, b) => a + b, 0) / secs.length;
+    const originalMin = h.duration;
+    const actualMin = avgSec / 60;
+    const actualSnap = roundMinutes(actualMin);
+    const halfSnap = roundMinutes((originalMin + actualMin) / 2);
+    const took = secs.length > 1 ? `average of ${secs.length}: ${fmt(avgSec)}` : `took ${fmt(avgSec)}`;
+    rows.push(`<div class="segment-row">
+      <span style="min-width:140px;">${escapeHtml(h.name)} <span style="color:#888;">(${took})</span></span>
+      <button class="lenChoice selected" onclick="chooseHabitDuration(this, ${h.id}, ${originalMin})">Keep ${fmtMin(originalMin)} min</button>
+      <button class="lenChoice" onclick="chooseHabitDuration(this, ${h.id}, ${actualSnap})">Match: ${actualSnap} min</button>
+      <button class="lenChoice" onclick="chooseHabitDuration(this, ${h.id}, ${halfSnap})">Split: ${halfSnap} min</button>
+    </div>`);
+  });
+  el.innerHTML = rows.length ? `<p style="margin-top:1rem;"><em>Update habit lengths?</em></p>` + rows.join('') : '';
+}
+
+function chooseHabitDuration(btnEl, habitId, newDurationMinutes) {
+  const h = getHabit(habitId);
+  if (!h) return;
+  h.duration = newDurationMinutes;
+  saveHabits();
+  // Linked tasks, the time estimate and the habit statistics pick up the new length.
+  // (No idle-suggestion refresh here: the wrap-up panel is still on screen.)
+  syncHabitTasks();
+  renderHabits();
+  renderTaskList();
+  const row = btnEl.parentElement;
+  row.querySelectorAll('.lenChoice').forEach(b => b.classList.remove('selected'));
+  btnEl.classList.add('selected');
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+function init() {
+  document.getElementById('taskInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') addTask(); });
+  syncHabitTasks();
+  renderTaskList();
+  renderRoutineList();
+  renderHabits();
+
+  const existing = loadSessionFromStorage();
+  if (existing) {
+    session = existing;
+    document.getElementById('setupPanel').style.display = 'none';
+    document.getElementById('progressBar').style.display = 'flex';
+    document.getElementById('sessionButtons').style.display = 'block';
+    startTicker();
+    renderSession();
+  } else {
+    renderIdleSuggestion();
+  }
+}
+init();
+</script>
+</body>
+</html>
