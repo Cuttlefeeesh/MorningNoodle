@@ -6,9 +6,11 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -56,11 +58,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void scheduleAll(String json) {
+    private String scheduleAll(String json) {
         cancelAll();
+        AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+            String m = "NOT scheduled: this app is not allowed to set exact alarms";
+            Chime.logLine(this, m);
+            return m;
+        }
         try {
             JSONArray a = new JSONArray(json);
-            AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
             PendingIntent show = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             long earliest = System.currentTimeMillis() + 300;
@@ -75,24 +82,44 @@ public class MainActivity extends Activity {
                 k++;
             }
             Chime.logLine(this, "scheduled " + k + " chime(s)");
-        } catch (Exception e) {
-            Chime.logLine(this, "schedule error: " + e);
+            return "ok: scheduled " + k;
+        } catch (Throwable e) {
+            String m = "schedule error: " + e;
+            Chime.logLine(this, m);
+            return m;
         }
     }
+
+    private long lastPlayNow = 0;
 
     /** Called from the page as window.RunnerNative.xxx(...). These run on a background thread. */
     class Bridge {
         /** json: [{"t": epochMilliseconds, "n": 1 or 3}, ...]. Replaces anything scheduled before. */
-        @JavascriptInterface public void schedule(String json) { scheduleAll(json); }
+        @JavascriptInterface public String schedule(String json) { return scheduleAll(json); }
         @JavascriptInterface public void cancel() { cancelAll(); Chime.logLine(MainActivity.this, "cancelled all"); }
         @JavascriptInterface public void playNow(int n) {
+            long t = System.currentTimeMillis();
+            if (t - lastPlayNow < 400) { Chime.logLine(MainActivity.this, "ignored a second playNow within 0.4 s"); return; }
+            lastPlayNow = t;
             new Thread(() -> Chime.play(MainActivity.this.getApplicationContext(), n)).start();
+        }
+        /** Opens the system screen where exact alarms can be allowed (only needed if info() says exactOk:false). */
+        @JavascriptInterface public void openExactAlarmSettings() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 31)
+                        startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+                } catch (Throwable e) { Chime.logLine(MainActivity.this, "could not open settings: " + e); }
+            });
         }
         /** "duck" (default), "pause" or "none": what other audio does while the chime sounds. */
         @JavascriptInterface public void setFocusMode(String m) { prefs().edit().putString("focus", m).apply(); }
         @JavascriptInterface public String info() {
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            AlarmManager alm = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            boolean exactOk = Build.VERSION.SDK_INT < 31 || alm.canScheduleExactAlarms();
             return "{\"android\":" + Build.VERSION.SDK_INT
+                    + ",\"exactOk\":" + exactOk
                     + ",\"alarmVolume\":" + am.getStreamVolume(AudioManager.STREAM_ALARM)
                     + ",\"alarmMax\":" + am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
                     + ",\"focus\":\"" + prefs().getString("focus", "duck") + "\"}";

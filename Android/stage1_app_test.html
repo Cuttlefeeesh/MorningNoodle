@@ -55,6 +55,7 @@
   <button onclick="showInfo()">Phone info</button>
   <button onclick="showFire()">When alarms fired</button>
   <button onclick="clearFire()">Clear that list</button>
+  <button onclick="exactSettings()">Alarm permission screen</button>
 </div>
 
 <div class="panel">
@@ -91,8 +92,9 @@ function sched(sec) {
   if (!need()) return;
   const t = Date.now() + sec * 1000;
   dueAt = t;
-  N.schedule(JSON.stringify([{ t: t, n: 3 }, { t: t + 30000, n: 3 }]));
-  log('scheduled for ' + new Date(t).toLocaleTimeString('en-GB') + ' (+ repeat 30 s later)');
+  const r = N.schedule(JSON.stringify([{ t: t, n: 3 }, { t: t + 30000, n: 3 }]));
+  log('asked for ' + new Date(t).toLocaleTimeString('en-GB') + ' (+ repeat 30 s later). App says: ' + r);
+  if (!String(r).startsWith('ok')) dueAt = 0;
 }
 function cancelAll() { if (!need()) return; N.cancel(); dueAt = 0; $('big').textContent = '--'; log('cancelled'); }
 
@@ -102,6 +104,7 @@ document.querySelectorAll('input[name=focus]').forEach(r => r.addEventListener('
 
 function showInfo() { if (!need()) return; log('info: ' + N.info()); }
 function showFire() { if (!need()) return; log('--- app fire list ---\n' + (N.fireLog() || '(empty)') + '\n---'); }
+function exactSettings() { if (!need()) return; N.openExactAlarmSettings(); log('asked the app to open the alarm permission screen'); }
 function clearFire() { if (!need()) return; N.clearFireLog(); log('app fire list cleared'); }
 
 setInterval(() => {

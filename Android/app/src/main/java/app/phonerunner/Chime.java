@@ -28,7 +28,16 @@ final class Chime {
         }
     }
 
+    private static final Object LOCK = new Object();
+
+    /** One chime at a time: a second call waits for the first to finish instead of overlapping it. */
     static void play(Context c, int n) {
+        synchronized (LOCK) { playLocked(c, n); }
+    }
+
+    private static void playLocked(Context c, int n) {
+        logLine(c, "play start, n=" + n);
+        String focusNote = "no focus request";
         PowerManager.WakeLock wl = null;
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         AudioFocusRequest fr = null;
@@ -63,7 +72,10 @@ final class Chime {
                         ? AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
                         : AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                         .setAudioAttributes(attrs).build();
-                am.requestAudioFocus(fr);
+                int r = am.requestAudioFocus(fr);
+                focusNote = r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED ? "focus granted"
+                        : r == AudioManager.AUDIOFOCUS_REQUEST_DELAYED ? "focus delayed" : "focus REFUSED";
+                if (r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) Thread.sleep(150);   // give the other app a moment to react
             }
 
             at = new AudioTrack.Builder()
@@ -78,7 +90,7 @@ final class Chime {
             at.write(pcm, 0, pcm.length);
             at.play();
             Thread.sleep((long) (total * 1000) + 150);
-            logLine(c, "chime played (n=" + n + ", focus " + mode + ")");
+            logLine(c, "play done, n=" + n + ", mode " + mode + ", " + focusNote);
         } catch (Throwable e) {
             logLine(c, "chime error: " + e);
         } finally {
