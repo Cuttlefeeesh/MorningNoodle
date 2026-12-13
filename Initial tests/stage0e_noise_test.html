@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Stage 0e noise test</title>
+<style>
+  :root { --bg:#2b2d30; --panel:#35383c; --text:#e8e8e8; --muted:#9aa0a6; --accent:#6fae7c; --warn:#d9822b; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:12px; background:var(--bg); color:var(--text); font-family:system-ui,sans-serif; font-size:16px; }
+  h1 { font-size:1.15rem; margin:0 0 4px; }
+  h2 { font-size:1rem; margin:0 0 8px; color:var(--accent); }
+  .panel { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
+  .muted { color:var(--muted); font-size:0.85rem; }
+  button, select { min-height:44px; padding:8px 14px; margin:3px 3px 3px 0; border:0; border-radius:6px; background:#4a4e53; color:var(--text); font-size:1rem; }
+  button.primary { background:var(--accent); color:#10200f; font-weight:600; }
+  label { display:block; margin:8px 0; }
+  input[type=range] { width:100%; height:36px; }
+  #state { font-size:1.6rem; font-weight:700; margin:6px 0; }
+  #log { background:#1e1f21; border-radius:6px; padding:8px; height:300px; overflow:auto; font:12px/1.4 monospace; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Stage 0e: background noise</h1>
+<div class="muted" id="env"></div>
+
+<div class="panel">
+  <h2>1. Noise</h2>
+  <div class="muted">Start a podcast first, then start the noise. Lock the screen, switch apps, and leave it for 10 minutes or more. Copy the log back afterwards.</div>
+  <label><input type="radio" name="variant" value="A" checked> A: Web Audio only (generated buffer)</label>
+  <label><input type="radio" name="variant" value="B"> B: &lt;audio&gt; element (generated WAV, plain noise, no variation)</label>
+  <label><input type="radio" name="variant" value="C"> C: &lt;audio&gt; element routed through Web Audio</label>
+  <label>Sound
+    <select id="type">
+      <option value="white">White</option>
+      <option value="pink" selected>Pink</option>
+      <option value="brown">Brown</option>
+      <option value="rain">Rain-ish (filtered pink)</option>
+      <option value="ocean">Ocean-ish (swelling brown)</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="vary" checked> Slow variation (loudness and tone drift, A and C only)</label>
+  <label><input type="checkbox" id="msess"> Set media session info (may make the phone treat it as a player, B and C)</label>
+  <label>Noise volume: <span id="volTxt"></span>
+    <input type="range" id="vol" min="0" max="100" step="1">
+  </label>
+  <div id="state">stopped</div>
+  <button class="primary" onclick="startNoise()">Start</button>
+  <button onclick="stopNoise(true)">Stop</button>
+</div>
+
+<div class="panel">
+  <h2>2. Chime over the noise</h2>
+  <div class="muted">Chimes use their own path at fixed volume, so they should stay clear above the noise whatever the slider says.</div>
+  <button onclick="chime('manual')">Chime now</button>
+  <label><input type="checkbox" id="chimeEvery"> Chime every 60 s while the noise runs (tests Bluetooth wake-up and whether chimes mix with the podcast)</label>
+</div>
+
+<div class="panel">
+  <h2>Log (survives closing the browser)</h2>
+  <div id="log"></div>
+  <button onclick="copyLog()">Copy log</button>
+  <button onclick="clearLog()">Clear log</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const LOG_KEY = 'st0e_log', SET_KEY = 'st0e_set';
+
+/* ---------- log and settings ---------- */
+let lines = [];
+try { lines = JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch (e) {}
+function log(m) {
+  lines.push(new Date().toLocaleTimeString('en-GB') + '  ' + m);
+  if (lines.length > 400) lines.shift();
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(lines)); } catch (e) {}
+  const el = $('log'); el.textContent = lines.join('\n'); el.scrollTop = el.scrollHeight;
+}
+function clearLog() { lines = []; localStorage.removeItem(LOG_KEY); $('log').textContent = ''; }
+function copyLog() {
+  if (navigator.clipboard) navigator.clipboard.writeText(lines.join('\n')).then(() => log('log copied'), e => log('copy failed: ' + e.name));
+  else log('clipboard API missing');
+}
+function saveSettings() {
+  try { localStorage.setItem(SET_KEY, JSON.stringify({ vol: $('vol').value, type: $('type').value, vary: $('vary').checked, variant: variant() })); } catch (e) {}
+}
+function loadSettings() {
+  let s = null; try { s = JSON.parse(localStorage.getItem(SET_KEY)); } catch (e) {}
+  s = s || {};
+  $('vol').value = s.vol != null ? s.vol : 30;
+  if (s.type) $('type').value = s.type;
+  if (s.vary != null) $('vary').checked = s.vary;
+  if (s.variant) { const r = document.querySelector('input[name=variant][value=' + s.variant + ']'); if (r) r.checked = true; }
+}
+const variant = () => document.querySelector('input[name=variant]:checked').value;
+
+/* ---------- noise generation ---------- */
+// Types: base noise colour, optional filters, and the slow swell depth / speed.
+const TYPES = {
+  white: { n: 'white' }, pink: { n: 'pink' }, brown: { n: 'brown' },
+  rain:  { n: 'pink', hp: 900, lp: 9000 },
+  ocean: { n: 'brown', lp: 1200, swell: 0.4, hz: 0.1 }
+};
+function gen(kind, N) {
+  const o = new Float32Array(N); let peak = 0;
+  if (kind === 'white') for (let i = 0; i < N; i++) o[i] = Math.random() * 2 - 1;
+  else if (kind === 'brown') { let last = 0; for (let i = 0; i < N; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; o[i] = last * 3.5; } }
+  else { let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < N; i++) { const w = Math.random() * 2 - 1;
+      b0 = .99886 * b0 + w * .0555179; b1 = .99332 * b1 + w * .0750759; b2 = .969 * b2 + w * .153852;
+      b3 = .8665 * b3 + w * .3104856; b4 = .55 * b4 + w * .5329522; b5 = -.7616 * b5 - w * .016898;
+      o[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * .5362; b6 = w * .115926; } }
+  for (let i = 0; i < N; i++) peak = Math.max(peak, Math.abs(o[i]));
+  const k = peak ? 0.6 / peak : 1; for (let i = 0; i < N; i++) o[i] *= k;
+  return o;
+}
+// 10 s stereo loop. The last second is crossfaded (equal power) into the start so the loop has no seam.
+function makeBuf(c, kind) {
+  const sr = c.sampleRate, L = Math.round(sr * 10), F = Math.round(sr), b = c.createBuffer(2, L, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const g = gen(kind, L + F), o = b.getChannelData(ch);
+    for (let i = 0; i < L; i++) { if (i < F) { const w = i / F; o[i] = g[i] * Math.sqrt(w) + g[L + i] * Math.sqrt(1 - w); } else o[i] = g[i]; }
+  }
+  return b;
+}
+function wavBlob(buf) {
+  const n = buf.length, sr = buf.sampleRate, d = new DataView(new ArrayBuffer(44 + n * 4));
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) d.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); d.setUint32(4, 36 + n * 4, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 2, true);
+  d.setUint32(24, sr, true); d.setUint32(28, sr * 4, true); d.setUint16(32, 4, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, n * 4, true);
+  const a = buf.getChannelData(0), b = buf.getChannelData(1);
+  for (let i = 0; i < n; i++) { d.setInt16(44 + i * 4, a[i] * 32767, true); d.setInt16(46 + i * 4, b[i] * 32767, true); }
+  return new Blob([d], { type: 'audio/wav' });
+}
+
+/* ---------- audio ---------- */
+let ctx = null, running = false, t0 = 0, nodes = [], audioEl = null, wavUrl = null, master = null, chimeTimer = null;
+function getCtx() {
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.onstatechange = () => log('audio context ' + ctx.state); }
+  return ctx;
+}
+const volLevel = () => Math.pow($('vol').value / 100, 2);   // squared so the slider feels even
+function updateVol() {
+  $('volTxt').textContent = $('vol').value + '%';
+  const v = volLevel();
+  if (master) master.gain.value = (variant() === 'B') ? 1 : v;
+  if (audioEl && variant() === 'B') audioEl.volume = v;
+  saveSettings();
+}
+function osc(hz, depth, param) {
+  const c = ctx, o = c.createOscillator(), g = c.createGain();
+  o.frequency.value = hz; g.gain.value = depth; o.connect(g); g.connect(param); o.start(); nodes.push(o, g); return o;
+}
+function buildGraph(src) {
+  const c = ctx, cfg = TYPES[$('type').value], vary = $('vary').checked;
+  master = c.createGain(); master.gain.value = volLevel(); master.connect(c.destination);
+  let tail = src;
+  if (cfg.hp) { const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = cfg.hp; tail.connect(f); tail = f; nodes.push(f); }
+  let lp = null;
+  if (cfg.lp) { lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cfg.lp; tail.connect(lp); tail = lp; nodes.push(lp); }
+  const depth = vary ? (cfg.swell || 0.15) : 0, hz = cfg.hz || 0.06;
+  const vg = c.createGain(); vg.gain.value = 1 - depth; tail.connect(vg); vg.connect(master); nodes.push(vg);
+  if (depth) osc(hz, depth, vg.gain);                                  // slow loudness swell
+  if (vary && lp) osc(hz * 0.7, cfg.lp * 0.25, lp.frequency);          // slow tone drift
+  nodes.push(master);
+}
+async function startNoise() {
+  stopNoise(false);
+  const v = variant(), type = $('type').value, base = TYPES[type].n, c = getCtx();
+  try { await c.resume(); } catch (e) {}
+  const buf = makeBuf(c, base);
+  if (v === 'A') {
+    const s = c.createBufferSource(); s.buffer = buf; s.loop = true; buildGraph(s); s.start(); nodes.push(s);
+  } else {
+    audioEl = new Audio(); wavUrl = URL.createObjectURL(wavBlob(buf)); audioEl.src = wavUrl; audioEl.loop = true;
+    ['play', 'pause', 'ended', 'stalled', 'waiting', 'error'].forEach(ev => audioEl.addEventListener(ev, () => log('audio element: ' + ev)));
+    if (v === 'C') { const s = c.createMediaElementSource(audioEl); buildGraph(s); nodes.push(s); }
+    else { master = null; audioEl.volume = volLevel(); }
+    try { await audioEl.play(); } catch (e) { log('audio element play failed: ' + e.name + ' ' + e.message); }
+    if ($('msess').checked && navigator.mediaSession) {
+      try { navigator.mediaSession.metadata = new MediaMetadata({ title: 'Background noise', artist: 'Stage 0e' });
+        navigator.mediaSession.setActionHandler('pause', () => { log('media session: pause pressed'); stopNoise(true); }); log('media session info set'); } catch (e) { log('media session failed: ' + e.name); }
+    }
+  }
+  running = true; t0 = Date.now(); lastTick = Date.now();
+  log(`Started: variant ${v}, ${type}, variation ${$('vary').checked ? 'on' : 'off'}, volume ${$('vol').value}% (ctx ${c.state}, ${c.sampleRate} Hz)`);
+  scheduleChime();
+}
+function stopNoise(user) {
+  const was = running; running = false;
+  nodes.forEach(n => { try { if (n.stop) n.stop(); } catch (e) {} try { n.disconnect(); } catch (e) {} }); nodes = []; master = null;
+  if (audioEl) { try { audioEl.pause(); } catch (e) {} audioEl.removeAttribute('src'); audioEl.load(); audioEl = null; }
+  if (wavUrl) { URL.revokeObjectURL(wavUrl); wavUrl = null; }
+  if (navigator.mediaSession) { try { navigator.mediaSession.metadata = null; } catch (e) {} }
+  clearTimeout(chimeTimer); chimeTimer = null;
+  $('state').textContent = 'stopped';
+  if (was && user) log('Stopped by user after ' + elapsed());
+}
+
+/* ---------- chime ---------- */
+function chime(why) {
+  try {
+    const c = getCtx(); c.resume(); const t = c.currentTime + 0.05;
+    const tone = (f, s, d, vol) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(vol, s + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, s + d);
+      o.connect(g); g.connect(c.destination); o.start(s); o.stop(s + d + 0.05); };
+    tone(330, t, 0.55, 0.07); [659.25, 783.99, 987.77].forEach((f, i) => tone(f, t + 0.6 + i * 0.28, 0.5, 0.25));
+    log('chime (' + why + ')');
+  } catch (e) { log('chime failed: ' + e.name); }
+}
+function scheduleChime() {
+  clearTimeout(chimeTimer);
+  if (!running || !$('chimeEvery').checked) return;
+  const due = Date.now() + 60000;
+  chimeTimer = setTimeout(() => { const late = ((Date.now() - due) / 1000).toFixed(1); chime('every 60 s, timer fired ' + late + ' s late'); scheduleChime(); }, 60000);
+}
+
+/* ---------- ticker: page throttling, heartbeat ---------- */
+let lastTick = Date.now(), lastBeat = 0;
+const elapsed = () => { const s = Math.floor((Date.now() - t0) / 1000); return Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s'; };
+setInterval(() => {
+  const now = Date.now(), gap = (now - lastTick) / 1000; lastTick = now;
+  if (!running) return;
+  if (gap > 3) log(`ticker gap ${gap.toFixed(1)} s (page was throttled or paused)`);
+  $('state').textContent = 'running ' + elapsed();
+  if (now - lastBeat > 30000) {
+    lastBeat = now;
+    log(`alive ${elapsed()}, ctx ${ctx ? ctx.state : 'none'}${audioEl ? ', audio ' + (audioEl.paused ? 'PAUSED' : 'playing') : ''}, page ${document.visibilityState}`);
+  }
+}, 1000);
+document.addEventListener('visibilitychange', () => { log('page ' + document.visibilityState); });
+window.addEventListener('pagehide', () => log('pagehide'));
+
+/* ---------- init ---------- */
+$('vol').addEventListener('input', updateVol);
+$('type').addEventListener('change', () => { saveSettings(); if (running) startNoise(); });
+$('vary').addEventListener('change', () => { saveSettings(); if (running) startNoise(); });
+$('chimeEvery').addEventListener('change', scheduleChime);
+document.querySelectorAll('input[name=variant]').forEach(r => r.addEventListener('change', () => { saveSettings(); if (running) startNoise(); }));
+loadSettings(); updateVol();
+$('env').textContent = location.protocol + ' | secure context: ' + window.isSecureContext;
+$('log').textContent = lines.join('\n');
+log('--- page loaded --- (noise needs a tap on Start after every reload)');
+</script>
+</body>
+</html>
