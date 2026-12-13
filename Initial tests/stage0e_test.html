@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Stage 0e tests</title>
+<style>
+  :root { --bg:#2b2d30; --panel:#35383c; --text:#e8e8e8; --muted:#9aa0a6; --accent:#6fae7c; --warn:#d9822b; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:12px; background:var(--bg); color:var(--text); font-family:system-ui,sans-serif; font-size:16px; }
+  h1 { font-size:1.15rem; margin:0 0 4px; }
+  h2 { font-size:1rem; margin:0 0 8px; color:var(--accent); }
+  .panel { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
+  .muted { color:var(--muted); font-size:0.85rem; }
+  button { min-height:44px; padding:8px 14px; margin:3px 3px 3px 0; border:0; border-radius:6px; background:#4a4e53; color:var(--text); font-size:1rem; }
+  button.primary { background:var(--accent); color:#10200f; font-weight:600; }
+  input[type=number], input[type=text] { min-height:40px; padding:6px; font-size:1rem; background:#222; color:var(--text); border:1px solid #555; border-radius:6px; }
+  input[type=number] { width:72px; }
+  input[type=text] { width:100%; }
+  label { display:block; margin:6px 0; }
+  .v { padding:6px 0; border-top:1px solid #4a4e53; }
+  .v:first-of-type { border-top:0; }
+  #remaining { font-size:2rem; font-weight:700; margin:6px 0; }
+  #log { background:#1e1f21; border-radius:6px; padding:8px; height:320px; overflow:auto; font:12px/1.4 monospace; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Stage 0e: background sound and notifications</h1>
+<div class="muted" id="env"></div>
+
+<div class="panel">
+  <h2>1. Alert method</h2>
+  <div class="muted">Pick one, start a timer, then minimize Firefox (and try with the screen locked). Every chime and audio event is written to the log with its timing.</div>
+  <div class="v"><label><input type="radio" name="v" value="A" checked> A: Web Audio, played when the page timer fires (what failed on the Pixel)</label></div>
+  <div class="v"><label><input type="radio" name="v" value="B"> B: Web Audio, pre-scheduled on the audio clock</label></div>
+  <div class="v"><label><input type="radio" name="v" value="E1"> E1: normal audio element, play() called when the timer fires</label></div>
+  <div class="v"><label><input type="radio" name="v" value="E2"> E2: silent audio element looping from Start (media notification), swapped to the chime when the timer fires</label></div>
+  <div class="v"><label><input type="radio" name="v" value="E3"> E3: one long audio file, silence then chimes, started at Start (no page code needed at the end)</label></div>
+  <label>Repeat chime once after <input type="number" id="rep" value="30" min="0"> s (0 = no repeat)</label>
+  <div id="remaining">--</div>
+  <div>
+    <button class="primary" onclick="startTimer(20)">20 s</button>
+    <button class="primary" onclick="startTimer(60)">60 s</button>
+    <button class="primary" onclick="startTimer(180)">3 min</button>
+    <button onclick="stopAll(true)">Done (stop everything)</button>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>2. Notifications at the end of the timer (optional, tick before starting)</h2>
+  <label><input type="checkbox" id="nLocal"> Local notification from the page (fires only if the page's timer is still running)</label>
+  <label><input type="checkbox" id="nNtfy"> ntfy push scheduled with a delay (works with the browser closed; needs the ntfy app, see Stage 0b)</label>
+  <label class="muted">ntfy topic (same one as Stage 0b if you ran it from this site)<input type="text" id="topic"></label>
+  <button onclick="askPerm()">Allow notifications</button>
+  <button onclick="showLocal('Test now','Immediate local notification')">Send local now</button>
+  <div class="muted" id="permState"></div>
+  <div class="muted">Real Web Push needs a push server and keys, so ntfy stands in for it here. Its schedule can also be cancelled when you press Done.</div>
+</div>
+
+<div class="panel">
+  <h2>Log (survives closing the browser)</h2>
+  <div id="log"></div>
+  <button onclick="copyLog()">Copy log</button>
+  <button onclick="clearLog()">Clear log</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const LOG_KEY = 'st0e_log';
+let lines = [];
+try { lines = JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch (e) {}
+function log(m) {
+  lines.push(new Date().toLocaleTimeString('en-GB') + '  ' + m);
+  if (lines.length > 400) lines.shift();
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(lines)); } catch (e) {}
+  const el = $('log'); el.textContent = lines.join('\n'); el.scrollTop = el.scrollHeight;
+}
+function clearLog() { lines = []; localStorage.removeItem(LOG_KEY); $('log').textContent = ''; }
+function copyLog() {
+  const t = lines.join('\n');
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => log('log copied'), e => log('copy failed: ' + e.name));
+  else log('clipboard API missing');
+}
+
+/* ---------- sound building blocks ---------- */
+const TONES = [[330, 0, 0.55, 0.07], [659.25, 0.6, 0.5, 0.25], [783.99, 0.88, 0.5, 0.25], [987.77, 1.16, 0.5, 0.25]]; // freq, offset, dur, vol
+let ctx = null, runGain = null;
+function getCtx() {
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.onstatechange = () => log('audio context state: ' + ctx.state); }
+  return ctx;
+}
+function tone(c, out, f, t, dur, vol, onend) {
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = 'sine'; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+  if (onend) o.onended = onend;
+}
+function chimeAt(c, out, t, label, dueWall) {
+  TONES.forEach(([f, off, dur, vol], i) => tone(c, out, f, t + off, dur, vol, i === TONES.length - 1 ? () => {
+    log(`${label}: chime finished ${((Date.now() - dueWall) / 1000).toFixed(1)} s after its due time (about 1.7 s is normal), audio clock ${c.currentTime.toFixed(1)}`);
+  } : null));
+}
+
+// Builds a 16-bit mono WAV of totalSec seconds with a chime starting at each time in chimeTimes.
+function makeWav(totalSec, chimeTimes) {
+  const sr = 11025, n = Math.ceil(totalSec * sr), buf = new Float32Array(n);
+  chimeTimes.forEach(t0 => TONES.forEach(([f, off, dur, vol]) => {
+    const s0 = Math.floor((t0 + off) * sr), len = Math.floor(dur * sr);
+    for (let i = 0; i < len && s0 + i < n; i++) {
+      const a = i / sr, env = a < 0.05 ? a / 0.05 : Math.exp(-6 * (a - 0.05) / (dur - 0.05));
+      buf[s0 + i] += Math.sin(2 * Math.PI * f * a) * vol * env;
+    }
+  }));
+  const data = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) data.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); data.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, 1, true);
+  data.setUint32(24, sr, true); data.setUint32(28, sr * 2, true); data.setUint16(32, 2, true); data.setUint16(34, 16, true);
+  w(36, 'data'); data.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    let v = Math.round(Math.max(-1, Math.min(1, buf[i])) * 32767);
+    if (v === 0) v = (i & 1) ? 1 : -1;   // not digital silence, so nothing treats it as empty
+    data.setInt16(44 + i * 2, v, true);
+  }
+  return URL.createObjectURL(new Blob([data], { type: 'audio/wav' }));
+}
+
+let el = null, urls = [];
+function getEl() {
+  if (!el) {
+    el = new Audio(); el.preload = 'auto';
+    ['play', 'playing', 'pause', 'ended', 'error', 'waiting', 'stalled', 'suspend'].forEach(t => el.addEventListener(t, () => {
+      log('audio element: ' + t + (t === 'error' && el.error ? ' (code ' + el.error.code + ')' : '') + (run ? ', ' + ((Date.now() - run.startWall) / 1000).toFixed(1) + ' s since Start' : ''));
+    }));
+  }
+  return el;
+}
+function keepUrl(u) { urls.push(u); return u; }
+function setMedia(title) {
+  if (!('mediaSession' in navigator)) { log('mediaSession not available'); return; }
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: 'Stage 0e test', album: 'Timer' });
+    ['play', 'pause', 'stop'].forEach(a => { try { navigator.mediaSession.setActionHandler(a, () => log('media control pressed: ' + a)); } catch (e) {} });
+  } catch (e) { log('mediaSession failed: ' + e.name); }
+}
+
+/* ---------- timer ---------- */
+let run = null, timeouts = [], noticed = false, ctxT0 = 0, ntfyId = null;
+function clearTimeouts() { timeouts.forEach(clearTimeout); timeouts = []; }
+const topic = () => $('topic').value.trim();
+
+function startTimer(sec) {
+  stopAll(false);
+  const variant = document.querySelector('input[name=v]:checked').value;
+  const rep = Math.max(0, parseInt($('rep').value) || 0);
+  run = { variant, rep, sec, startWall: Date.now(), endAt: Date.now() + sec * 1000 };
+  noticed = false;
+  log(`Started ${sec} s timer, variant ${variant}, repeat ${rep || 'off'}`);
+
+  try { const c = getCtx(); c.resume(); ctxT0 = c.currentTime; } catch (e) { log('audio context failed: ' + e.name); }
+
+  const fireTimes = rep ? [0, rep] : [0];
+  if (variant === 'A') {
+    fireTimes.forEach((off, k) => timeouts.push(setTimeout(() => {
+      const late = ((Date.now() - run.endAt) / 1000 - off).toFixed(1);
+      const c = getCtx(); c.resume();
+      runGain = c.createGain(); runGain.connect(c.destination);
+      chimeAt(c, runGain, c.currentTime + 0.05, 'A', run.endAt + off * 1000);
+      log(`A: chime ${k} fired by the page timer ${late} s late (ctx ${c.state})`);
+    }, sec * 1000 + off * 1000)));
+    log('A: timeouts armed');
+  } else if (variant === 'B') {
+    const c = getCtx(); c.resume();
+    runGain = c.createGain(); runGain.connect(c.destination);
+    fireTimes.forEach((off, k) => chimeAt(c, runGain, c.currentTime + sec + off, 'B chime ' + k, run.endAt + off * 1000));
+    log(`B: chimes pre-scheduled on the audio clock (ctx ${c.state})`);
+  } else if (variant === 'E1') {
+    const chime = keepUrl(makeWav(2.2, [0.05]));
+    fireTimes.forEach((off, k) => timeouts.push(setTimeout(() => {
+      const late = ((Date.now() - run.endAt) / 1000 - off).toFixed(1);
+      const a = getEl(); a.loop = false; a.src = chime;
+      log(`E1: chime ${k} play() called ${late} s late`);
+      a.play().then(() => log('E1: play() accepted'), e => log('E1: play() refused: ' + e.name + ' ' + e.message));
+    }, sec * 1000 + off * 1000)));
+    log('E1: timeouts armed');
+  } else if (variant === 'E2') {
+    const silence = keepUrl(makeWav(1, [])), chime = keepUrl(makeWav(2.2, [0.05]));
+    const a = getEl(); a.loop = true; a.src = silence;
+    a.play().then(() => log('E2: silent loop playing'), e => log('E2: silent loop refused: ' + e.name + ' ' + e.message));
+    setMedia('Timer running (silent)');
+    fireTimes.forEach((off, k) => timeouts.push(setTimeout(() => {
+      const late = ((Date.now() - run.endAt) / 1000 - off).toFixed(1);
+      a.loop = false; a.src = chime;
+      log(`E2: chime ${k} swapped in ${late} s late`);
+      a.play().then(() => log('E2: chime play() accepted'), e => log('E2: chime play() refused: ' + e.name + ' ' + e.message));
+    }, sec * 1000 + off * 1000)));
+  } else if (variant === 'E3') {
+    const t0 = performance.now();
+    const total = sec + rep + 2.5;
+    const url = keepUrl(makeWav(total, fireTimes.map(off => sec + off)));
+    log(`E3: built a ${total.toFixed(0)} s file in ${(performance.now() - t0).toFixed(0)} ms`);
+    const a = getEl(); a.loop = false; a.src = url;
+    a.play().then(() => log('E3: file playing, chimes are inside it at ' + fireTimes.map(o => sec + o).join(' s and ') + ' s'), e => log('E3: play() refused: ' + e.name + ' ' + e.message));
+    setMedia('Timer running');
+  }
+
+  if ($('nLocal').checked) timeouts.push(setTimeout(() => showLocal('Timer ended', 'Stage 0e, variant ' + variant), sec * 1000));
+  if ($('nNtfy').checked) ntfySchedule(sec);
+}
+
+function stopAll(userDone) {
+  clearTimeouts();
+  if (runGain) { try { runGain.gain.value = 0; runGain.disconnect(); } catch (e) {} runGain = null; }
+  if (el) { try { el.pause(); el.removeAttribute('src'); el.load(); } catch (e) {} }
+  urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
+  if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = null; } catch (e) {} }
+  if (ntfyId) { ntfyCancel(); }
+  if (userDone && run) log('Done pressed, everything stopped');
+  run = null;
+  $('remaining').textContent = '--';
+}
+
+/* ---------- ticker, visibility ---------- */
+let lastTick = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  if (now - lastTick > 3000) log(`ticker gap ${((now - lastTick) / 1000).toFixed(1)} s (page was throttled or paused)`);
+  lastTick = now;
+  if (!run) return;
+  const rem = (run.endAt - now) / 1000;
+  if (rem > 0) $('remaining').textContent = Math.floor(rem / 60) + ':' + String(Math.floor(rem % 60)).padStart(2, '0');
+  else {
+    $('remaining').textContent = 'ended';
+    if (!noticed) { noticed = true; log(`page noticed the end ${(-rem).toFixed(1)} s after end time`); }
+  }
+}, 500);
+
+document.addEventListener('visibilitychange', () => {
+  let extra = '';
+  if (run && ctx) extra = `, ${((Date.now() - run.startWall) / 1000).toFixed(1)} s on the wall clock vs ${(ctx.currentTime - ctxT0).toFixed(1)} s on the audio clock, ctx ${ctx.state}`;
+  log('page ' + document.visibilityState + extra);
+});
+
+/* ---------- notifications ---------- */
+let reg = null;
+function permText() { return 'permission: ' + ('Notification' in window ? Notification.permission : 'API missing'); }
+async function ensureSW() {
+  if (reg) return reg;
+  if (!('serviceWorker' in navigator)) { log('service worker not supported'); return null; }
+  try { reg = await navigator.serviceWorker.register('sw0e.js'); await navigator.serviceWorker.ready; log('service worker ready'); }
+  catch (e) { log('service worker failed: ' + e.message + ' (sw0e.js must sit next to this page)'); }
+  return reg;
+}
+async function askPerm() {
+  await ensureSW();
+  try { log('notification ' + (await Notification.requestPermission())); } catch (e) { log('permission error: ' + e.message); }
+  $('permState').textContent = permText();
+}
+async function showLocal(title, body) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') { log('local notification skipped: ' + permText()); return; }
+    const r = await ensureSW(); if (!r) return;
+    await r.showNotification(title, { body, vibrate: [200, 100, 200], requireInteraction: true, tag: 'st0e' });
+    log('local notification shown');
+  } catch (e) { log('local notification failed: ' + e.name + ' ' + e.message); }
+}
+
+async function ntfyCall(method, path, delaySec, body) {
+  try {
+    const headers = { Title: 'Stage 0e' }; if (delaySec) headers.Delay = delaySec + 's';
+    const r = await fetch('https://ntfy.sh/' + topic() + path, { method, body, headers });
+    log(`ntfy ${method} ${path || '/'}${delaySec ? ' delay ' + delaySec + 's' : ''}: HTTP ${r.status}`);
+  } catch (e) { log('ntfy failed: ' + e.message); }
+}
+function ntfySchedule(sec) {
+  if (!topic()) { log('ntfy skipped: no topic'); return; }
+  localStorage.setItem('s0b_topic', topic());
+  ntfyId = 'e' + Math.random().toString(36).slice(2, 8);
+  ntfyCall('PUT', '/' + ntfyId, Math.max(10, sec), 'Timer ended (due ' + new Date(run.endAt).toLocaleTimeString() + ')');
+}
+function ntfyCancel() {
+  const id = ntfyId; ntfyId = null;
+  if (id && topic()) ntfyCall('DELETE', '/' + id, 0);
+}
+
+/* ---------- init ---------- */
+$('topic').value = localStorage.getItem('s0b_topic') || ('rj-' + Math.random().toString(36).slice(2, 12));
+$('permState').textContent = permText();
+$('env').textContent = location.protocol + ' | secure: ' + window.isSecureContext + ' | mediaSession: ' + ('mediaSession' in navigator) + ' | service worker: ' + ('serviceWorker' in navigator) + ' | ' + navigator.userAgent;
+$('log').textContent = lines.join('\n');
+log('--- page loaded ---');
+</script>
+</body>
+</html>
