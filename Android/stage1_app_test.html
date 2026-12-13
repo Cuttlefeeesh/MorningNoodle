@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Stage 1 app test</title>
+<style>
+  :root { --bg:#141517; --panel:#1d1f22; --text:#e9eee6; --muted:#9ea6a0; --accent:#7fcf55; --warn:#e48a6a; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:12px; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,sans-serif; }
+  h1 { font-size:1.15rem; margin:0 0 4px; }
+  h2 { font-size:1rem; margin:0 0 8px; color:var(--accent); }
+  .panel { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
+  .muted { color:var(--muted); font-size:0.85rem; }
+  button { min-height:44px; padding:8px 14px; margin:3px 3px 3px 0; border:0; border-radius:6px; background:#2a2d30; color:var(--text); font-size:1rem; }
+  button.primary { background:var(--accent); color:#0c1a06; font-weight:600; }
+  label { display:block; margin:6px 0; }
+  #big { font-size:2rem; font-weight:700; margin:6px 0; }
+  #log { background:#0e0f10; border-radius:6px; padding:8px; height:260px; overflow:auto; font:12px/1.4 monospace; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Stage 1: native alarm chimes</h1>
+<div class="muted" id="env"></div>
+
+<div class="panel">
+  <h2>1. Chime now</h2>
+  <div class="muted">Played by the app on the alarm audio stream, not by this page.</div>
+  <button onclick="playNow(1)">Single note</button>
+  <button onclick="playNow(3)">Three-note chime</button>
+</div>
+
+<div class="panel">
+  <h2>2. Scheduled chime</h2>
+  <div class="muted">Sounds at the time, then once more 30 s later. Start one, then minimize the app, lock the screen, or put another app in front.</div>
+  <div id="big">--</div>
+  <button class="primary" onclick="sched(20)">20 s</button>
+  <button class="primary" onclick="sched(60)">60 s</button>
+  <button class="primary" onclick="sched(180)">3 min</button>
+  <button class="primary" onclick="sched(600)">10 min</button>
+  <button onclick="cancelAll()">Cancel</button>
+</div>
+
+<div class="panel">
+  <h2>3. Other audio while the chime sounds</h2>
+  <div class="muted">Try each with a podcast or YouTube playing.</div>
+  <label><input type="radio" name="focus" value="duck" checked> Lower the other audio, then restore it</label>
+  <label><input type="radio" name="focus" value="pause"> Pause the other audio, then let it resume</label>
+  <label><input type="radio" name="focus" value="none"> Don't touch the other audio</label>
+</div>
+
+<div class="panel">
+  <h2>4. What the app saw</h2>
+  <button onclick="showInfo()">Phone info</button>
+  <button onclick="showFire()">When alarms fired</button>
+  <button onclick="clearFire()">Clear that list</button>
+</div>
+
+<div class="panel">
+  <h2>Log (kept after closing)</h2>
+  <div id="log"></div>
+  <button onclick="copyLog()">Copy log</button>
+  <button onclick="clearLog()">Clear log</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const N = window.RunnerNative || null;
+const LOG_KEY = 'st1_log';
+let lines = [];
+try { lines = JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch (e) {}
+function log(m) {
+  lines.push(new Date().toLocaleTimeString('en-GB') + '  ' + m);
+  if (lines.length > 300) lines.shift();
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(lines)); } catch (e) {}
+  const el = $('log'); el.textContent = lines.join('\n'); el.scrollTop = el.scrollHeight;
+}
+function clearLog() { lines = []; localStorage.removeItem(LOG_KEY); $('log').textContent = ''; }
+function copyLog() {
+  const t = lines.join('\n');
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => log('log copied'), e => log('copy failed: ' + e.name));
+  else log('clipboard API missing');
+}
+function need() { if (N) return true; log('Not running inside the app, so there is no native side to call.'); return false; }
+
+function playNow(n) { if (!need()) return; N.playNow(n); log('asked the app to play chime ' + n + ' now'); }
+
+let dueAt = 0;
+function sched(sec) {
+  if (!need()) return;
+  const t = Date.now() + sec * 1000;
+  dueAt = t;
+  N.schedule(JSON.stringify([{ t: t, n: 3 }, { t: t + 30000, n: 3 }]));
+  log('scheduled for ' + new Date(t).toLocaleTimeString('en-GB') + ' (+ repeat 30 s later)');
+}
+function cancelAll() { if (!need()) return; N.cancel(); dueAt = 0; $('big').textContent = '--'; log('cancelled'); }
+
+document.querySelectorAll('input[name=focus]').forEach(r => r.addEventListener('change', () => {
+  if (!need()) return; N.setFocusMode(r.value); log('other-audio mode: ' + r.value);
+}));
+
+function showInfo() { if (!need()) return; log('info: ' + N.info()); }
+function showFire() { if (!need()) return; log('--- app fire list ---\n' + (N.fireLog() || '(empty)') + '\n---'); }
+function clearFire() { if (!need()) return; N.clearFireLog(); log('app fire list cleared'); }
+
+setInterval(() => {
+  if (!dueAt) return;
+  const rem = (dueAt - Date.now()) / 1000;
+  $('big').textContent = rem > 0 ? Math.floor(rem / 60) + ':' + String(Math.floor(rem % 60)).padStart(2, '0') : 'due';
+}, 500);
+
+document.addEventListener('visibilitychange', () => log('page ' + document.visibilityState));
+$('env').textContent = N ? 'Running inside the app (native bridge found)' : 'Plain browser: no native bridge';
+log('--- page loaded ---');
+</script>
+</body>
+</html>
