@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- CHANGE THIS to the address of your hosted test page -->
-    <string name="start_url">https://cuttlefeeesh.github.io/MorningNoodle/Android/stage1_app_test.html</string>
+    <string name="start_url">https://cuttlefeeesh.github.io/MorningNoodle/Android/phone_runner_v1_5_5.html</string>
 </resources>
