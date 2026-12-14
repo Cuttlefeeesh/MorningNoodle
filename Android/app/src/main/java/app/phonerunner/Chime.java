@@ -3,10 +3,12 @@ package app.phonerunner;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.os.Build;
 import android.os.PowerManager;
 
 import java.text.SimpleDateFormat;
@@ -61,10 +63,16 @@ final class Chime {
                 pcm[i] = (short) Math.max(-32767, Math.min(32767, mix[i] * MASTER * 32767));
             }
 
+            // route: "phones" = alarm stream, sent to headphones only when some are connected (default);
+            //        "both"   = alarm stream with Android's default routing (headphones AND speaker);
+            //        "media"  = media stream (follows the media volume slider)
+            String route = c.getSharedPreferences("runner", Context.MODE_PRIVATE).getString("route", "phones");
+            boolean media = route.equals("media");
             AudioAttributes attrs = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(media ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_ALARM)
+                    .setContentType(media ? AudioAttributes.CONTENT_TYPE_MUSIC : AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build();
+            AudioDeviceInfo dev = route.equals("phones") ? headphones(am) : null;
 
             String mode = c.getSharedPreferences("runner", Context.MODE_PRIVATE).getString("focus", "duck");
             if (!mode.equals("none")) {
@@ -87,10 +95,11 @@ final class Chime {
                     .setBufferSizeInBytes(pcm.length * 2)
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build();
+            if (dev != null) at.setPreferredDevice(dev);
             at.write(pcm, 0, pcm.length);
             at.play();
             Thread.sleep((long) (total * 1000) + 150);
-            logLine(c, "play done, n=" + n + ", mode " + mode + ", " + focusNote);
+            logLine(c, "play done, n=" + n + ", other audio " + mode + " (" + focusNote + "), route " + route + (dev != null ? " -> " + typeName(dev.getType()) : " -> default"));
         } catch (Throwable e) {
             logLine(c, "chime error: " + e);
         } finally {
@@ -98,6 +107,47 @@ final class Chime {
             try { if (fr != null) am.abandonAudioFocusRequest(fr); } catch (Throwable ignored) {}
             try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable ignored) {}
         }
+    }
+
+
+    /** The best headphones-type output right now (wired first, then Bluetooth), or null to use the default (speaker). */
+    static AudioDeviceInfo headphones(AudioManager am) {
+        AudioDeviceInfo best = null;
+        int bestRank = 99;
+        for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            int t = d.getType(), r = 99;
+            if (t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || t == AudioDeviceInfo.TYPE_WIRED_HEADSET || t == AudioDeviceInfo.TYPE_USB_HEADSET) r = 0;
+            else if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || (Build.VERSION.SDK_INT >= 31 && t == AudioDeviceInfo.TYPE_BLE_HEADSET)) r = 1;
+            if (r < bestRank) { bestRank = r; best = d; }
+        }
+        return best;
+    }
+
+    static String typeName(int t) {
+        switch (t) {
+            case 1: return "earpiece";
+            case 2: return "speaker";
+            case 3: return "wired headset";
+            case 4: return "wired headphones";
+            case 7: return "bluetooth sco";
+            case 8: return "bluetooth a2dp";
+            case 11: return "usb device";
+            case 22: return "usb headset";
+            case 23: return "hearing aid";
+            case 26: return "ble headset";
+            default: return "type " + t;
+        }
+    }
+
+    /** Names of every output the phone currently has, for the page's "Phone info" button. */
+    static String outputsText(Context c) {
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        StringBuilder sb = new StringBuilder();
+        for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(typeName(d.getType()));
+        }
+        return sb.toString();
     }
 
     /** Keeps the last 30 lines in saved settings so the page can show them (see RunnerNative.fireLog). */

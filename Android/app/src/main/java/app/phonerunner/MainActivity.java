@@ -114,6 +114,8 @@ public class MainActivity extends Activity {
         }
         /** "duck" (default), "pause" or "none": what other audio does while the chime sounds. */
         @JavascriptInterface public void setFocusMode(String m) { prefs().edit().putString("focus", m).apply(); }
+        /** "phones" (default), "both" or "media": which audio stream and route the chime uses. */
+        @JavascriptInterface public void setRoute(String m) { prefs().edit().putString("route", m).apply(); }
         @JavascriptInterface public String info() {
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
             AlarmManager alm = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
@@ -122,7 +124,9 @@ public class MainActivity extends Activity {
                     + ",\"exactOk\":" + exactOk
                     + ",\"alarmVolume\":" + am.getStreamVolume(AudioManager.STREAM_ALARM)
                     + ",\"alarmMax\":" + am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-                    + ",\"focus\":\"" + prefs().getString("focus", "duck") + "\"}";
+                    + ",\"focus\":\"" + prefs().getString("focus", "duck") + "\""
+                    + ",\"route\":\"" + prefs().getString("route", "phones") + "\""
+                    + ",\"outputs\":\"" + Chime.outputsText(MainActivity.this) + "\"}";
         }
         @JavascriptInterface public String fireLog() { return prefs().getString("firelog", ""); }
         @JavascriptInterface public void clearFireLog() { prefs().edit().remove("firelog").apply(); }

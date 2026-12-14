@@ -51,7 +51,15 @@
 </div>
 
 <div class="panel">
-  <h2>4. What the app saw</h2>
+  <h2>4. Where the chime plays</h2>
+  <div class="muted">If a chime sounds twice or echoes, it may be playing on the headphones and the speaker at once. Try each with headphones connected, then once with them off.</div>
+  <label><input type="radio" name="route" value="phones" checked> Alarm volume, headphones only when connected</label>
+  <label><input type="radio" name="route" value="both"> Alarm volume, Android's default (headphones and speaker)</label>
+  <label><input type="radio" name="route" value="media"> Media volume</label>
+</div>
+
+<div class="panel">
+  <h2>5. What the app saw</h2>
   <button onclick="showInfo()">Phone info</button>
   <button onclick="showFire()">When alarms fired</button>
   <button onclick="clearFire()">Clear that list</button>
@@ -98,6 +106,9 @@ function sched(sec) {
 }
 function cancelAll() { if (!need()) return; N.cancel(); dueAt = 0; $('big').textContent = '--'; log('cancelled'); }
 
+document.querySelectorAll('input[name=route]').forEach(r => r.addEventListener('change', () => {
+  if (!need()) return; N.setRoute(r.value); log('chime route: ' + r.value);
+}));
 document.querySelectorAll('input[name=focus]').forEach(r => r.addEventListener('change', () => {
   if (!need()) return; N.setFocusMode(r.value); log('other-audio mode: ' + r.value);
 }));
